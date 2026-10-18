@@ -1,0 +1,25 @@
+---
+import Base from "../layouts/Base.astro";
+import EmptyState from "../components/ui/EmptyState.astro";
+import LinkButton from "../components/ui/LinkButton.astro";
+export const prerender = false;
+Astro.response.status = 404;
+---
+<Base title="ページが見つかりません — senshin">
+  <div class="notfound">
+    <div class="card">
+      <EmptyState
+        illustration="notfound"
+        title="404 — ページが見つかりません"
+        message="お探しのページは移動または削除された可能性があります。URL をご確認ください。"
+      >
+        <LinkButton href="/">ホームへ戻る</LinkButton>
+        <LinkButton href="/communities" variant="outline">サブレを探す</LinkButton>
+      </EmptyState>
+    </div>
+  </div>
+
+  <style>
+    .notfound { max-width: 560px; margin: 32px auto; }
+  </style>
+</Base>

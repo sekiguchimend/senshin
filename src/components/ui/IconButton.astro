@@ -1,0 +1,17 @@
+---
+// アイコンのみのアクションボタン。aria-label 必須。遷移には使わない。
+import Icon from "./Icon.astro";
+interface Props {
+  icon: string;
+  label: string;
+  size?: number;
+  bordered?: boolean;
+  type?: "button" | "submit";
+  class?: string;
+}
+const { icon, label, size = 20, bordered = false, type = "button", class: cls = "" } = Astro.props;
+const classes = ["icon-btn", bordered && "icon-btn--bordered", cls].filter(Boolean).join(" ");
+---
+<button type={type} class={classes} aria-label={label} title={label}>
+  <Icon name={icon} size={size} />
+</button>

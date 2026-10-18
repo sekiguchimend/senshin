@@ -1,0 +1,39 @@
+---
+// 左カラムのプロフィール要約カード。
+// ログイン時: 自分の情報 + スタッツ + 「投稿する」(遷移=LinkButton)。
+// 未ログイン時は呼び出し側で GuestCard を使う想定。
+import Avatar from "../ui/Avatar.astro";
+import Stat from "../ui/Stat.astro";
+import LinkButton from "../ui/LinkButton.astro";
+
+interface Props {
+  username: string;
+  name?: string;
+  bio?: string | null;
+  image?: string | null;
+  stats: { posts: number; comments: number; communities: number };
+}
+const { username, name, bio, image, stats } = Astro.props;
+const fmt = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : `${n}`);
+---
+<article class="card profile-card">
+  <div class="profile-cover" aria-hidden="true"></div>
+  <div class="profile-card__body">
+    <div class="profile-card__avatar">
+      <Avatar src={image} name={name ?? username} size={76} href={`/u/${username}`} />
+    </div>
+    <h2 class="profile-card__name">
+      <a href={`/u/${username}`}>{name ?? username}</a>
+    </h2>
+    <div class="profile-card__role">@{username}</div>
+    {bio && <p class="muted" style="margin:10px 0 0">{bio}</p>}
+
+    <div class="stats-row">
+      <Stat value={fmt(stats.posts)} label="投稿" />
+      <Stat value={fmt(stats.comments)} label="コメント" />
+      <Stat value={fmt(stats.communities)} label="サブレ" />
+    </div>
+
+    <LinkButton href="/submit" block>投稿する</LinkButton>
+  </div>
+</article>

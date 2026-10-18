@@ -1,0 +1,11 @@
+# Cloudflare Workers のローカルシークレット（`astro dev` / `wrangler dev` が読み込む）
+# 本番は `wrangler secret put <NAME>` で設定する。これはあくまで雛形。値は後で。
+
+# Better Auth のセッション署名シークレット（32文字以上のランダム文字列）
+BETTER_AUTH_SECRET=
+
+# Better Auth のベースURL
+BETTER_AUTH_URL=http://localhost:4321
+
+# Cloudflare Turnstile シークレットキー（Bot対策、後で設定）
+TURNSTILE_SECRET_KEY=

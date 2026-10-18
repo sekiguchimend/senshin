@@ -1,0 +1,121 @@
+---
+import Base from "../../layouts/Base.astro";
+import { and, eq, desc } from "drizzle-orm";
+import { user as userTable, post, comment, community } from "../../db/schema";
+import { dbFromLocals, getUserStats } from "../../lib/queries";
+import Breadcrumb from "../../components/ui/Breadcrumb.astro";
+import ProfileHeader from "../../components/home/ProfileHeader.astro";
+import PostListItem from "../../components/home/PostListItem.astro";
+import CommentListItem from "../../components/home/CommentListItem.astro";
+import EmptyState from "../../components/ui/EmptyState.astro";
+export const prerender = false;
+
+const db = dbFromLocals(Astro.locals);
+const viewer = Astro.locals.user as any;
+const { username } = Astro.params;
+
+const rows = await db.select().from(userTable).where(eq(userTable.username, username!)).limit(1);
+if (!rows.length) return Astro.rewrite("/404");
+const u = rows[0];
+
+const stats = await getUserStats(db, u.id);
+
+const posts = await db
+  .select({
+    id: post.id,
+    title: post.title,
+    type: post.type,
+    score: post.score,
+    commentCount: post.commentCount,
+    createdAt: post.createdAt,
+    communitySlug: community.slug,
+  })
+  .from(post)
+  .innerJoin(community, eq(post.communityId, community.id))
+  .where(and(eq(post.authorId, u.id), eq(post.isDeleted, false)))
+  .orderBy(desc(post.createdAt))
+  .limit(25);
+
+const comments = await db
+  .select({
+    id: comment.id,
+    body: comment.body,
+    score: comment.score,
+    postId: comment.postId,
+    createdAt: comment.createdAt,
+    communitySlug: community.slug,
+  })
+  .from(comment)
+  .innerJoin(post, eq(comment.postId, post.id))
+  .innerJoin(community, eq(post.communityId, community.id))
+  .where(and(eq(comment.authorId, u.id), eq(comment.isDeleted, false)))
+  .orderBy(desc(comment.createdAt))
+  .limit(25);
+
+const isSelf = viewer?.id === u.id;
+---
+<Base title={`${u.username} — senshin`}>
+  <div class="profile-page">
+    <Breadcrumb items={[{ label: "ホーム", href: "/" }, { label: `@${u.username}` }]} />
+
+    <ProfileHeader
+      username={u.username}
+      name={u.name}
+      bio={u.bio}
+      image={u.image}
+      createdAt={u.createdAt}
+      stats={stats}
+      isSelf={isSelf}
+    />
+
+    <section class="profile-section">
+      <div class="profile-label">投稿</div>
+      {posts.length === 0 ? (
+        <div class="card">
+          <EmptyState illustration="empty" title="まだ投稿がありません" compact />
+        </div>
+      ) : (
+        <div class="card">
+          {posts.map((p) => (
+            <PostListItem
+              id={p.id}
+              title={p.title}
+              type={p.type}
+              communitySlug={p.communitySlug}
+              score={p.score}
+              commentCount={p.commentCount}
+              createdAt={p.createdAt}
+            />
+          ))}
+        </div>
+      )}
+    </section>
+
+    <section class="profile-section">
+      <div class="profile-label">コメント</div>
+      {comments.length === 0 ? (
+        <div class="card">
+          <EmptyState illustration="empty" title="まだコメントがありません" compact />
+        </div>
+      ) : (
+        <div class="card">
+          {comments.map((c) => (
+            <CommentListItem
+              body={c.body}
+              score={c.score}
+              createdAt={c.createdAt}
+              permalink={`/r/${c.communitySlug}/${c.postId}#comments`}
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  </div>
+
+  <style>
+    .profile-page { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+    .profile-section { margin: 0; }
+    .profile-label { font-size: 0.78rem; font-weight: 700; color: var(--text-3); text-transform: uppercase;
+      letter-spacing: 0.04em; margin: 6px 0 8px 2px; }
+  </style>
+</Base>

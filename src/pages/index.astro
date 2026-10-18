@@ -1,0 +1,184 @@
+---
+import Base from "../layouts/Base.astro";
+import {
+  dbFromLocals,
+  getFeed,
+  attachVotes,
+  getAllCommunities,
+  getUserStats,
+  getUserRecentPosts,
+  getUserCommunities,
+  getActiveAuthors,
+} from "../lib/queries";
+
+import Panel from "../components/ui/Panel.astro";
+import IconButton from "../components/ui/IconButton.astro";
+import Icon from "../components/ui/Icon.astro";
+import EmptyState from "../components/ui/EmptyState.astro";
+import LinkButton from "../components/ui/LinkButton.astro";
+
+import ProfileCard from "../components/home/ProfileCard.astro";
+import GuestCard from "../components/home/GuestCard.astro";
+import TagList from "../components/home/TagList.astro";
+import PortfolioGallery from "../components/home/PortfolioGallery.astro";
+import StoryRail from "../components/home/StoryRail.tsx";
+import FeedPostCard from "../components/home/FeedPostCard.astro";
+import CommunitySpotlightCard from "../components/home/CommunitySpotlightCard.astro";
+import CalendarWidget from "../components/home/CalendarWidget.astro";
+import TrendingList from "../components/home/TrendingList.astro";
+import CommunityList from "../components/home/CommunityList.astro";
+
+export const prerender = false;
+
+const user = Astro.locals.user as any;
+const db = dbFromLocals(Astro.locals);
+const env = (Astro.locals as any).runtime?.env ?? {};
+
+const url = new URL(Astro.request.url);
+const sort = (url.searchParams.get("sort") ?? "hot") as "hot" | "new" | "top";
+const page = Math.max(1, parseInt(url.searchParams.get("page") ?? "1", 10) || 1);
+const limit = 10;
+
+// 互いに独立な読み取りを並列実行（D1 ラウンドトリップの直列化を解消）。
+const [rawFeed, trendingRaw, communities, storyAuthors, stats, recent, myComm] =
+  await Promise.all([
+    getFeed(db, { sort, limit, offset: (page - 1) * limit }),
+    getFeed(db, { sort: "top", limit: 5, offset: 0 }),
+    getAllCommunities(db),
+    getActiveAuthors(db, 12),
+    user ? getUserStats(db, user.id) : Promise.resolve({ posts: 0, comments: 0, communities: 0 }),
+    user ? getUserRecentPosts(db, user.id, 3) : Promise.resolve([] as any[]),
+    user ? getUserCommunities(db, user.id, 8) : Promise.resolve([] as any[]),
+  ]);
+
+// 中央フィードの投票状態付与（rawFeed に依存するため後段）
+const posts = await attachVotes(db, rawFeed, user?.id ?? null);
+
+const topCommunities = communities.slice(0, 5);
+const spotlight = communities[0] ?? null;
+
+// --- 左カラム（ログイン時）---
+const viewer = user
+  ? { username: user.username, name: user.name, image: user.image ?? null }
+  : null;
+const mediaUrl = (key: string | null) =>
+  key ? (env.PUBLIC_R2_PUBLIC_URL ? `${env.PUBLIC_R2_PUBLIC_URL}/${key}` : `/api/media/${key}`) : null;
+const portfolio = recent.map((r: any) => ({
+  title: r.title,
+  href: `/r/${r.communitySlug}/${r.id}`,
+  imageUrl: r.type === "image" ? mediaUrl(r.imageKey) : null,
+}));
+let interests = myComm.map((c: any) => ({ label: `r/${c.slug}`, href: `/r/${c.slug}` }));
+// 興味タグが空なら人気サブレで補完
+if (interests.length === 0) {
+  interests = topCommunities.map((c) => ({ label: `r/${c.slug}`, href: `/r/${c.slug}` }));
+}
+
+const sorts: Array<[string, string]> = [["hot", "人気"], ["new", "新着"], ["top", "トップ"]];
+---
+
+<Base title="ホーム — senshin" wide active="home">
+  <div class="home-grid">
+    {/* ================= 左カラム ================= */}
+    <aside class="home-col home-col--left">
+      {user ? (
+        <ProfileCard
+          username={viewer!.username}
+          name={viewer!.name}
+          bio={user.bio ?? null}
+          image={viewer!.image}
+          stats={stats}
+        />
+      ) : (
+        <GuestCard />
+      )}
+
+      <Panel title={user ? "興味のあるサブレ" : "人気のサブレ"}>
+        <Fragment slot="action">
+          <IconButton icon="more" label="もっと見る" size={18} />
+        </Fragment>
+        <TagList items={interests} />
+      </Panel>
+
+      {user && portfolio.length > 0 && (
+        <Panel title="あなたの投稿">
+          <Fragment slot="action">
+            <a href={`/u/${viewer!.username}`} class="link-btn">すべて</a>
+          </Fragment>
+          <PortfolioGallery items={portfolio} />
+        </Panel>
+      )}
+    </aside>
+
+    {/* ================= 中央カラム ================= */}
+    <section class="home-col">
+      <Panel>
+        <StoryRail client:visible items={storyAuthors} />
+      </Panel>
+
+      <div class="tabs">
+        {sorts.map(([key, label]) => (
+          <a href={`/?sort=${key}`} class={sort === key ? "active" : ""}>{label}</a>
+        ))}
+      </div>
+
+      {posts.length === 0 ? (
+        <div class="card">
+          <EmptyState
+            illustration="empty"
+            title="まだ投稿がありません"
+            message={user ? "最初の投稿をして、このフィードを始めましょう。" : "登録すると投稿・コメント・投票ができます。"}
+          >
+            {user ? (
+              <>
+                <LinkButton href="/submit">投稿する</LinkButton>
+                <LinkButton href="/communities" variant="outline">サブレを作る</LinkButton>
+              </>
+            ) : (
+              <LinkButton href="/register">登録する</LinkButton>
+            )}
+          </EmptyState>
+        </div>
+      ) : (
+        posts.map((p, i) => (
+          <Fragment>
+            <FeedPostCard post={p} loggedIn={!!user} viewer={viewer} />
+            {i === 1 && spotlight && <CommunitySpotlightCard community={spotlight} />}
+          </Fragment>
+        ))
+      )}
+
+      <div class="tabs" style="margin-top:4px">
+        {page > 1 && <a href={`/?sort=${sort}&page=${page - 1}`}>← 前</a>}
+        {posts.length === limit && <a href={`/?sort=${sort}&page=${page + 1}`}>次 →</a>}
+      </div>
+    </section>
+
+    {/* ================= 右カラム ================= */}
+    <aside class="home-col home-col--right">
+      <CalendarWidget />
+
+      <Panel title="急上昇" icon="flame">
+        <Fragment slot="action">
+          <a href="/?sort=top" class="link-btn">すべて</a>
+        </Fragment>
+        <TrendingList
+          items={trendingRaw.map((t) => ({
+            id: t.id,
+            title: t.title,
+            communitySlug: t.communitySlug,
+            score: t.score,
+            commentCount: t.commentCount,
+          }))}
+        />
+      </Panel>
+
+      <Panel title={user ? "マイコミュニティ" : "サブレ"}>
+        <Fragment slot="action">
+          <a href="/communities" aria-label="サブレ一覧" class="icon-btn"><Icon name="plus" size={18} /></a>
+        </Fragment>
+        <CommunityList items={topCommunities} />
+      </Panel>
+    </aside>
+  </div>
+</Base>

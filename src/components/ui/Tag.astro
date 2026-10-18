@@ -1,0 +1,14 @@
+---
+// チップ / タグ。href があればリンク（興味・サブレ等）、無ければ静的ラベル。
+interface Props {
+  href?: string | null;
+  outline?: boolean;
+  class?: string;
+}
+const { href = null, outline = false, class: cls = "" } = Astro.props;
+const classes = ["chip", outline && "chip--outline", cls].filter(Boolean).join(" ");
+const Tag = href ? "a" : "span";
+---
+<Tag class={classes} {...(href ? { href } : {})}>
+  <slot />
+</Tag>

@@ -1,0 +1,79 @@
+---
+import Base from "../layouts/Base.astro";
+import { and, eq, or, like, desc } from "drizzle-orm";
+import { post, user as userTable, community } from "../db/schema";
+import { dbFromLocals } from "../lib/queries";
+import SearchBar from "../components/home/SearchBar.astro";
+import PostListItem from "../components/home/PostListItem.astro";
+import EmptyState from "../components/ui/EmptyState.astro";
+export const prerender = false;
+
+const db = dbFromLocals(Astro.locals);
+const url = new URL(Astro.request.url);
+const q = (url.searchParams.get("q") ?? "").trim();
+
+let results: any[] = [];
+if (q) {
+  const pattern = `%${q.replace(/[%_]/g, "")}%`;
+  results = await db
+    .select({
+      id: post.id,
+      title: post.title,
+      type: post.type,
+      score: post.score,
+      commentCount: post.commentCount,
+      createdAt: post.createdAt,
+      authorName: userTable.username,
+      communitySlug: community.slug,
+    })
+    .from(post)
+    .innerJoin(userTable, eq(post.authorId, userTable.id))
+    .innerJoin(community, eq(post.communityId, community.id))
+    .where(and(eq(post.isDeleted, false), or(like(post.title, pattern), like(post.body, pattern))))
+    .orderBy(desc(post.score))
+    .limit(25);
+}
+---
+<Base title={q ? `「${q}」の検索 — senshin` : "検索 — senshin"} active="search">
+  <div class="search-page">
+    <div class="search-hero">
+      <SearchBar value={q} block autofocus={!q} placeholder="サブレや投稿を検索…" />
+    </div>
+
+    {q && (
+      <div class="search-results">
+        <p class="search-count">「{q}」の結果 {results.length} 件</p>
+        {results.length === 0 ? (
+          <div class="card">
+            <EmptyState
+              illustration="search"
+              title="見つかりませんでした"
+              message={`「${q}」に一致する投稿はありません。別のキーワードで試してください。`}
+            />
+          </div>
+        ) : (
+          <div class="card">
+            {results.map((p) => (
+              <PostListItem
+                id={p.id}
+                title={p.title}
+                type={p.type}
+                communitySlug={p.communitySlug}
+                score={p.score}
+                commentCount={p.commentCount}
+                createdAt={p.createdAt}
+                authorName={p.authorName}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    )}
+  </div>
+
+  <style>
+    .search-page { max-width: 720px; margin: 0 auto; }
+    .search-hero { margin: 4px 0 18px; }
+    .search-count { margin: 0 0 10px; font-size: 0.82rem; color: var(--text-3); font-weight: 600; }
+  </style>
+</Base>

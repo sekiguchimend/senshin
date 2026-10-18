@@ -1,0 +1,82 @@
+---
+import Base from "../../layouts/Base.astro";
+import CommunityForm from "../../components/CommunityForm.tsx";
+import { eq } from "drizzle-orm";
+import { communityMember } from "../../db/schema";
+import { dbFromLocals, getAllCommunities } from "../../lib/queries";
+import Breadcrumb from "../../components/ui/Breadcrumb.astro";
+import CommunityCard from "../../components/home/CommunityCard.astro";
+import EmptyState from "../../components/ui/EmptyState.astro";
+import LinkButton from "../../components/ui/LinkButton.astro";
+export const prerender = false;
+
+const user = Astro.locals.user as any;
+const db = dbFromLocals(Astro.locals);
+const communities = await getAllCommunities(db);
+
+// ビューアの購読状態をまとめて取得（CommunityCard の初期表示用）
+let joinedSet = new Set<string>();
+if (user && communities.length) {
+  const mem = await db
+    .select({ communityId: communityMember.communityId })
+    .from(communityMember)
+    .where(eq(communityMember.userId, user.id));
+  joinedSet = new Set(mem.map((m) => m.communityId));
+}
+---
+<Base title="サブレ一覧 — senshin" active="communities">
+  <div class="communities-page">
+    <div class="communities-bar">
+      <Breadcrumb items={[{ label: "ホーム", href: "/" }, { label: "サブレ" }]} />
+      {user && <a href="#create" class="btn btn--primary btn--sm">サブレを作成</a>}
+    </div>
+
+    {user && (
+      <details class="card create-panel" id="create">
+        <summary>新しいサブレを作成</summary>
+        <div style="margin-top:14px">
+          <CommunityForm client:load />
+        </div>
+      </details>
+    )}
+
+    {communities.length === 0 ? (
+      <div class="card">
+        <EmptyState
+          illustration="empty"
+          title="まだサブレがありません"
+          message={user ? "最初のサブレを作って話題を始めましょう。" : "サブレの作成にはログインが必要です。"}
+        >
+          {user ? (
+            <a href="#create" class="btn btn--primary">サブレを作成</a>
+          ) : (
+            <LinkButton href="/login">ログイン</LinkButton>
+          )}
+        </EmptyState>
+      </div>
+    ) : (
+      <div class="communities-list">
+        {communities.map((c) => (
+          <CommunityCard
+            slug={c.slug}
+            title={c.title}
+            description={c.description}
+            memberCount={c.memberCount}
+            joined={joinedSet.has(c.id)}
+            loggedIn={!!user}
+          />
+        ))}
+      </div>
+    )}
+  </div>
+
+  <style>
+    .communities-page { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+    .communities-bar { display: flex; align-items: center; gap: 12px; }
+    .communities-bar :global(.breadcrumb) { margin: 0; }
+    .communities-bar > a { margin-left: auto; }
+    .create-panel summary { cursor: pointer; font-weight: 600; }
+    .create-panel :global(form.stack) { max-width: none; }
+    .communities-list { display: flex; flex-direction: column; gap: 14px; }
+  </style>
+</Base>

@@ -1,0 +1,26 @@
+---
+// 「あなたの投稿」ギャラリー。画像投稿はサムネ、それ以外はタイトル。
+// 末尾に「投稿する」追加タイル（遷移=<a>）。
+import Icon from "../ui/Icon.astro";
+interface Item {
+  title: string;
+  href: string;
+  imageUrl?: string | null;
+}
+interface Props { items: Item[] }
+const { items } = Astro.props;
+const shown = items.slice(0, 3);
+---
+<div class="portfolio-grid">
+  {shown.map((it) => (
+    <a class="portfolio-cell" href={it.href} aria-label={it.title}>
+      {it.imageUrl && <img src={it.imageUrl} alt="" loading="lazy" />}
+      {!it.imageUrl && <span>{it.title}</span>}
+    </a>
+  ))}
+  <a class="portfolio-cell" href="/submit" aria-label="投稿する"
+     style="align-items:center;justify-content:center;flex-direction:column;gap:4px;color:var(--ink-3)">
+    <Icon name="plus" size={20} />
+    <span style="color:var(--ink-3)">投稿する</span>
+  </a>
+</div>

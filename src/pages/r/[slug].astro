@@ -1,0 +1,111 @@
+---
+import Base from "../../layouts/Base.astro";
+import Breadcrumb from "../../components/ui/Breadcrumb.astro";
+import CommunityHeader from "../../components/home/CommunityHeader.astro";
+import CommunityAbout from "../../components/home/CommunityAbout.astro";
+import ModeratorList from "../../components/home/ModeratorList.astro";
+import FeedPostCard from "../../components/home/FeedPostCard.astro";
+import EmptyState from "../../components/ui/EmptyState.astro";
+import LinkButton from "../../components/ui/LinkButton.astro";
+import { and, eq } from "drizzle-orm";
+import { communityMember } from "../../db/schema";
+import { dbFromLocals, getCommunityBySlug, getFeed, attachVotes, getCommunityModerators } from "../../lib/queries";
+export const prerender = false;
+
+const user = Astro.locals.user;
+const db = dbFromLocals(Astro.locals);
+const { slug } = Astro.params;
+
+const cm = await getCommunityBySlug(db, slug!);
+if (!cm) return Astro.rewrite("/404");
+
+const url = new URL(Astro.request.url);
+const sort = (url.searchParams.get("sort") ?? "hot") as "hot" | "new" | "top";
+const page = Math.max(1, parseInt(url.searchParams.get("page") ?? "1", 10) || 1);
+const limit = 25;
+
+// フィード / 購読状態 / モデレーターを並列取得
+const [rawFeed, memRows, mods] = await Promise.all([
+  getFeed(db, { sort, communityId: cm.id, limit, offset: (page - 1) * limit }),
+  user
+    ? db
+        .select({ id: communityMember.id })
+        .from(communityMember)
+        .where(and(eq(communityMember.communityId, cm.id), eq(communityMember.userId, user.id)))
+        .limit(1)
+    : Promise.resolve([] as { id: string }[]),
+  getCommunityModerators(db, cm.id),
+]);
+const posts = await attachVotes(db, rawFeed, user?.id ?? null);
+const joined = memRows.length > 0;
+const sorts: Array<[string, string]> = [["hot", "人気"], ["new", "新着"], ["top", "トップ"]];
+---
+<Base title={`r/${cm.slug} — senshin`} active="communities" wide>
+  <Breadcrumb items={[{ label: "ホーム", href: "/" }, { label: "サブレ", href: "/communities" }, { label: `r/${cm.slug}` }]} />
+
+  <CommunityHeader
+    slug={cm.slug}
+    title={cm.title}
+    description={cm.description}
+    memberCount={cm.memberCount}
+    joined={joined}
+    loggedIn={!!user}
+  />
+
+  <div class="board-grid">
+    <section class="board-main">
+      <div class="tabs">
+        {sorts.map(([key, label]) => (
+          <a href={`/r/${cm.slug}?sort=${key}`} class={sort === key ? "active" : ""}>{label}</a>
+        ))}
+      </div>
+
+      {posts.length === 0 ? (
+        <div class="card">
+          <EmptyState
+            illustration="empty"
+            title="まだ投稿がありません"
+            message={user ? "このサブレで最初の投稿をしてみましょう。" : ""}
+          >
+            {user && <LinkButton href={`/submit?r=${cm.slug}`}>投稿する</LinkButton>}
+          </EmptyState>
+        </div>
+      ) : (
+        <div class="board-feed">
+          {posts.map((p) => (
+            <FeedPostCard post={p} loggedIn={!!user} showComposer={false} />
+          ))}
+        </div>
+      )}
+
+      <div class="pager">
+        {page > 1 && <a class="btn btn--outline btn--sm" href={`/r/${cm.slug}?sort=${sort}&page=${page - 1}`}>← 前</a>}
+        {posts.length === limit && <a class="btn btn--outline btn--sm" href={`/r/${cm.slug}?sort=${sort}&page=${page + 1}`}>次 →</a>}
+      </div>
+    </section>
+
+    <aside class="board-side">
+      <CommunityAbout
+        slug={cm.slug}
+        title={cm.title}
+        description={cm.description}
+        memberCount={cm.memberCount}
+        createdAt={cm.createdAt}
+        loggedIn={!!user}
+      />
+      <ModeratorList mods={mods} />
+    </aside>
+  </div>
+
+  <style>
+    .board-grid { display: grid; grid-template-columns: minmax(0, 1fr) 312px; gap: 24px; align-items: start; margin-top: 16px; }
+    .board-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+    .board-feed { display: flex; flex-direction: column; gap: 14px; }
+    .board-side { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 84px; }
+    .pager { display: flex; gap: 8px; }
+    @media (max-width: 960px) {
+      .board-grid { grid-template-columns: 1fr; }
+      .board-side { display: none; }
+    }
+  </style>
+</Base>

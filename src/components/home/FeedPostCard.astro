@@ -1,0 +1,135 @@
+---
+// フィードの投稿カード。掲示板の標準アナトミーに準拠:
+// コミュニティ(アバター+r/名) · 投稿者 · 時刻 · ⋯ / 種別フレア / タイトル /
+// メディア or リンクプレビュー or 抜粋 / 投票ピルを含むアクションバー。
+import Avatar from "../ui/Avatar.astro";
+import Icon from "../ui/Icon.astro";
+import IconButton from "../ui/IconButton.astro";
+import PostActionBar from "./PostActionBar.tsx";
+import CommentComposer from "./CommentComposer.astro";
+import { timeAgo, renderMarkdown } from "../../lib/utils";
+
+interface Props {
+  post: {
+    id: string;
+    type: string;
+    title: string;
+    body: string | null;
+    url: string | null;
+    imageKey: string | null;
+    score: number;
+    commentCount: number;
+    createdAt: Date;
+    authorName: string;
+    communitySlug: string;
+    communityTitle?: string;
+    userVote: number;
+  };
+  loggedIn: boolean;
+  viewer?: { username: string; name?: string; image?: string | null } | null;
+  showComposer?: boolean;
+  detail?: boolean;   // 詳細ページ: 本文を全文表示・抜粋/コンポーザー非表示
+}
+const { post, loggedIn, viewer = null, showComposer = true, detail = false } = Astro.props;
+const env = (Astro.locals as any).runtime?.env ?? {};
+const permalink = `/r/${post.communitySlug}/${post.id}`;
+const mediaUrl = post.imageKey
+  ? (env.PUBLIC_R2_PUBLIC_URL ? `${env.PUBLIC_R2_PUBLIC_URL}/${post.imageKey}` : `/api/media/${post.imageKey}`)
+  : null;
+const excerpt = !detail && post.type === "text" && post.body
+  ? post.body.replace(/[#>*`_~\-]/g, "").slice(0, 200)
+  : null;
+const bodyHtml = detail && post.type === "text" && post.body ? renderMarkdown(post.body) : null;
+// 種別フレア（実データ: post.type）。
+const flair = { text: "テキスト", link: "リンク", image: "画像" }[post.type] ?? null;
+const flairIcon = { text: "comment", link: "link", image: "image" }[post.type] ?? "comment";
+const host = post.type === "link" && post.url ? (() => { try { return new URL(post.url!).hostname.replace(/^www\./, ""); } catch { return post.url; } })() : null;
+---
+<article class="card postcard">
+  <header class="postcard__head">
+    <Avatar src={null} name={post.communitySlug} size={28} square href={`/r/${post.communitySlug}`} />
+    <div class="postcard__crumb u-grow u-truncate">
+      <a href={`/r/${post.communitySlug}`} class="postcard__comm">r/{post.communitySlug}</a>
+      <span class="postcard__dot" aria-hidden="true"></span>
+      <span class="postcard__by"><a href={`/u/${post.authorName}`}>{post.authorName}</a> · {timeAgo(post.createdAt)}</span>
+    </div>
+    <IconButton icon="more" label="投稿メニュー" size={18} />
+  </header>
+
+  <div class="postcard__body">
+    {flair && (
+      <span class="flair">
+        <Icon name={flairIcon} size={13} />
+        {flair}
+      </span>
+    )}
+
+    <h3 class="postcard__title">
+      {post.type === "link" && post.url ? (
+        <a href={post.url} target="_blank" rel="noopener noreferrer nofollow">{post.title}</a>
+      ) : (
+        <a href={permalink}>{post.title}</a>
+      )}
+    </h3>
+
+    {post.type === "image" && mediaUrl && (
+      <a class="post__media postcard__media" href={permalink}>
+        <img src={mediaUrl} alt={post.title} loading="lazy" />
+      </a>
+    )}
+
+    {post.type === "link" && post.url && (
+      <a class="post__link" href={post.url} target="_blank" rel="noopener noreferrer nofollow">
+        <Icon name="link" size={18} />
+        <span class="u-truncate u-grow">{host}</span>
+        <Icon name="external" size={15} />
+      </a>
+    )}
+
+    {excerpt && <p class="postcard__excerpt">{excerpt}{post.body && post.body.length > 200 ? "…" : ""}</p>}
+    {bodyHtml && <div class="prose postcard__prose" set:html={bodyHtml} />}
+  </div>
+
+  <div class="postcard__foot">
+    <PostActionBar
+      client:visible
+      postId={post.id}
+      permalink={permalink}
+      initialScore={post.score}
+      initialVote={post.userVote}
+      commentCount={post.commentCount}
+      loggedIn={loggedIn}
+    />
+  </div>
+
+  {showComposer && <CommentComposer permalink={permalink} user={viewer} />}
+
+  <style>
+    .postcard { padding: 0; overflow: hidden; }
+    .postcard__head { display: flex; align-items: center; gap: 9px; padding: 14px 16px 0; }
+    .postcard__crumb { display: flex; align-items: center; gap: 7px; font-size: 0.8rem; min-width: 0; }
+    .postcard__comm { font-weight: 700; color: var(--text); }
+    .postcard__comm:hover { text-decoration: underline; }
+    .postcard__by { color: var(--text-3); }
+    .postcard__by a { color: var(--text-3); }
+    .postcard__by a:hover { color: var(--text); }
+    .postcard__dot { width: 3px; height: 3px; border-radius: 50%; background: var(--n-400); flex: none; }
+    .postcard__head :global(.icon-btn) { margin-left: auto; }
+
+    .postcard__body { padding: 10px 16px 0; }
+    .postcard__title { margin: 8px 0 0; font-size: 1.12rem; font-weight: 700; line-height: 1.35; letter-spacing: -0.01em; }
+    .postcard__title a { color: var(--text); }
+    .postcard__title a:hover { text-decoration: none; opacity: 0.78; }
+    .postcard__media { margin-top: 12px; }
+    .postcard__excerpt { margin: 9px 0 0; color: var(--text-2); font-size: 0.92rem;
+      display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+    .postcard__prose { margin-top: 12px; }
+
+    .flair { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px;
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--pill);
+      font-size: 0.72rem; font-weight: 700; color: var(--text-2); letter-spacing: 0.01em; }
+    .flair :global(.icon) { color: var(--text-3); }
+
+    .postcard__foot { padding: 8px 10px 8px; }
+  </style>
+</article>

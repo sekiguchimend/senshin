@@ -1,0 +1,30 @@
+---
+// 空状態 / エラー表示。イラスト + 見出し + 説明 + 任意アクション。
+// 文字だけだと寂しい場面（404・検索0件・投稿なし等）で使う。
+import Illustration from "./Illustration.astro";
+interface Props {
+  illustration?: "empty" | "search" | "notfound" | "error";
+  src?: string | null;
+  title: string;
+  message?: string;
+  size?: number;
+  compact?: boolean;
+}
+const { illustration = "empty", src = null, title, message, size, compact = false } = Astro.props;
+const illuSize = size ?? (compact ? 140 : 200);
+---
+<div class={`empty-state ${compact ? "empty-state--compact" : ""}`}>
+  <Illustration name={illustration} src={src} size={illuSize} alt={title} />
+  <h3 class="empty-state__title">{title}</h3>
+  {message && <p class="empty-state__msg">{message}</p>}
+  {Astro.slots.has("default") && <div class="empty-state__action"><slot /></div>}
+</div>
+
+<style>
+  .empty-state { text-align: center; padding: 28px 20px 32px; }
+  .empty-state--compact { padding: 18px 16px; }
+  .empty-state__title { margin: 16px 0 0; font-size: 1.12rem; font-weight: 700; color: var(--ink); }
+  .empty-state--compact .empty-state__title { font-size: 1rem; margin-top: 10px; }
+  .empty-state__msg { margin: 8px auto 0; max-width: 380px; color: var(--ink-3); font-size: 0.9rem; }
+  .empty-state__action { margin-top: 18px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+</style>

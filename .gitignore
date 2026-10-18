@@ -1,0 +1,48 @@
+# === dependencies ===
+node_modules/
+.pnp
+.pnp.js
+
+# === build output ===
+dist/
+.astro/
+.output/
+.vercel/
+.netlify/
+
+# === Cloudflare / Wrangler (local D1・KV・R2 state を含む) ===
+.wrangler/
+.mf/
+wrangler.toml.bak
+
+# === secrets / env （*.example はコミットする）===
+.env
+.env.local
+.env.*.local
+.dev.vars
+.dev.vars.local
+
+# === local databases ===
+*.sqlite
+*.sqlite3
+*.db
+
+# === logs ===
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# === test / coverage ===
+coverage/
+.nyc_output/
+playwright-report/
+test-results/
+
+# === editor / OS ===
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp

@@ -1,0 +1,41 @@
+---
+import Base from "../layouts/Base.astro";
+import PostForm from "../components/PostForm.tsx";
+import Breadcrumb from "../components/ui/Breadcrumb.astro";
+import Panel from "../components/ui/Panel.astro";
+import LinkButton from "../components/ui/LinkButton.astro";
+import { dbFromLocals, getAllCommunities } from "../lib/queries";
+export const prerender = false;
+
+const user = Astro.locals.user;
+if (!user) return Astro.redirect("/login");
+
+const db = dbFromLocals(Astro.locals);
+const communities = await getAllCommunities(db);
+const url = new URL(Astro.request.url);
+const defaultSlug = url.searchParams.get("r") ?? undefined;
+---
+<Base title="投稿する — senshin" active="submit">
+  <div class="narrow">
+    <Breadcrumb items={[{ label: "ホーム", href: "/" }, { label: "投稿する" }]} />
+    <Panel title="投稿する">
+      {communities.length === 0 ? (
+        <div>
+          <p class="muted" style="margin:0 0 14px">投稿するにはサブレが必要です。</p>
+          <LinkButton href="/communities">サブレを作成する</LinkButton>
+        </div>
+      ) : (
+        <PostForm
+          client:load
+          communities={communities.map((c) => ({ slug: c.slug, title: c.title }))}
+          defaultSlug={defaultSlug}
+        />
+      )}
+    </Panel>
+  </div>
+
+  <style>
+    .narrow { max-width: 680px; margin: 0 auto; }
+    .narrow :global(form.stack) { max-width: none; }
+  </style>
+</Base>

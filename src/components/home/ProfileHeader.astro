@@ -1,0 +1,58 @@
+---
+// プロフィールページのヘッダー。カバー + アバター + 名前 + @ + bio + スタッツ。
+// 自分のプロフィールのときだけ「投稿する」(遷移) を表示。
+import Avatar from "../ui/Avatar.astro";
+import Stat from "../ui/Stat.astro";
+import LinkButton from "../ui/LinkButton.astro";
+import { timeAgo } from "../../lib/utils";
+interface Props {
+  username: string;
+  name?: string;
+  bio?: string | null;
+  image?: string | null;
+  createdAt: Date;
+  stats: { posts: number; comments: number; communities: number };
+  isSelf?: boolean;
+}
+const { username, name, bio, image, createdAt, stats, isSelf = false } = Astro.props;
+const fmt = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : `${n}`);
+---
+<article class="card profile-header" style="padding:0">
+  <div class="profile-cover" aria-hidden="true"></div>
+  <div class="profile-header__body">
+    <div class="profile-header__top">
+      <Avatar src={image} name={name ?? username} size={88} />
+      <div class="profile-header__id">
+        <h1 class="profile-header__name">{name ?? username}</h1>
+        <div class="profile-header__handle">@{username} · 登録 {timeAgo(createdAt)}</div>
+      </div>
+      {isSelf && (
+        <div class="profile-header__cta">
+          <LinkButton href="/submit" size="sm">投稿する</LinkButton>
+        </div>
+      )}
+    </div>
+
+    {bio && <p class="profile-header__bio">{bio}</p>}
+
+    <div class="stats-row profile-header__stats">
+      <Stat value={fmt(stats.posts)} label="投稿" />
+      <Stat value={fmt(stats.comments)} label="コメント" />
+      <Stat value={fmt(stats.communities)} label="サブレ" />
+    </div>
+  </div>
+
+  <style>
+    .profile-header__body { padding: 0 20px 20px; }
+    .profile-header__top { display: flex; align-items: flex-end; gap: 18px; margin-top: -40px; }
+    .profile-header__id { flex: 1; min-width: 0; padding-bottom: 4px; }
+    .profile-header__name { margin: 0; font-size: 1.4rem; font-weight: 800; letter-spacing: -0.01em; }
+    .profile-header__handle { color: var(--ink-3); font-size: 0.85rem; margin-top: 2px; }
+    .profile-header__cta { padding-bottom: 6px; }
+    .profile-header__bio { margin: 14px 0 0; color: var(--ink-2); }
+    .profile-header__stats { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line-2); max-width: 360px; }
+    @media (max-width: 560px) {
+      .profile-header__top { flex-direction: column; align-items: flex-start; gap: 10px; }
+    }
+  </style>
+</article>

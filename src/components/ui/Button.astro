@@ -1,0 +1,29 @@
+---
+// 純粋なアクション用の <button>。画面遷移には使わない（その場合は LinkButton）。
+interface Props {
+  variant?: "primary" | "outline" | "ghost";
+  size?: "sm" | "md" | "lg";
+  type?: "button" | "submit" | "reset";
+  block?: boolean;
+  disabled?: boolean;
+  class?: string;
+}
+const {
+  variant = "primary",
+  size = "md",
+  type = "button",
+  block = false,
+  disabled = false,
+  class: cls = "",
+} = Astro.props;
+const classes = [
+  "btn",
+  `btn--${variant}`,
+  size !== "md" && `btn--${size}`,
+  block && "btn--block",
+  cls,
+].filter(Boolean).join(" ");
+---
+<button type={type} class={classes} disabled={disabled}>
+  <slot />
+</button>

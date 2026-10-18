@@ -1,0 +1,18 @@
+---
+// コメント入力プロンプト。実際の入力は投稿詳細で行うため、
+// ここは詳細ページのコメント欄へ誘導するリンク（遷移）。
+import Avatar from "../ui/Avatar.astro";
+import Icon from "../ui/Icon.astro";
+interface Props {
+  permalink: string;
+  user?: { username: string; name?: string; image?: string | null } | null;
+}
+const { permalink, user = null } = Astro.props;
+---
+<div class="composer">
+  <Avatar src={user?.image} name={user?.name ?? user?.username ?? "G"} size={34} />
+  <a class="composer__field" href={`${permalink}#comments`}>
+    <span>コメントを書く…</span>
+    <Icon name="comment" size={18} />
+  </a>
+</div>

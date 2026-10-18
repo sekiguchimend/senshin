@@ -1,0 +1,24 @@
+---
+// マイコミュニティ / 人気サブレのリスト（右カラム）。
+import Avatar from "../ui/Avatar.astro";
+import Badge from "../ui/Badge.astro";
+interface Item {
+  slug: string;
+  title: string;
+  memberCount: number;
+}
+interface Props { items: Item[] }
+const { items } = Astro.props;
+---
+<div class="clist">
+  {items.map((it) => (
+    <div class="crow">
+      <Avatar src={null} name={it.title} size={40} square href={`/r/${it.slug}`} />
+      <div class="crow__main">
+        <a class="crow__name" href={`/r/${it.slug}`}>{it.title}</a>
+        <Badge dot>{it.memberCount.toLocaleString()} メンバー</Badge>
+      </div>
+    </div>
+  ))}
+  {items.length === 0 && <p class="muted" style="margin:4px 0">サブレがありません。</p>}
+</div>

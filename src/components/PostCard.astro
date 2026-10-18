@@ -1,0 +1,69 @@
+---
+import VoteButtons from "./VoteButtons.tsx";
+import { renderMarkdown, timeAgo } from "../lib/utils";
+
+interface Props {
+  post: {
+    id: string;
+    type: string;
+    title: string;
+    body: string | null;
+    url: string | null;
+    imageKey: string | null;
+    score: number;
+    commentCount: number;
+    createdAt: Date;
+    authorName: string;
+    communitySlug: string;
+    userVote: number;
+  };
+  loggedIn: boolean;
+  detail?: boolean;
+}
+const { post, loggedIn, detail = false } = Astro.props;
+const env = (Astro.locals as any).runtime.env;
+const permalink = `/r/${post.communitySlug}/${post.id}`;
+const mediaUrl = post.imageKey
+  ? (env.PUBLIC_R2_PUBLIC_URL ? `${env.PUBLIC_R2_PUBLIC_URL}/${post.imageKey}` : `/api/media/${post.imageKey}`)
+  : null;
+const bodyHtml = detail && post.type === "text" && post.body ? renderMarkdown(post.body) : null;
+---
+
+<article class="card">
+  <div class="post-row">
+    <VoteButtons
+      client:load
+      targetType="post"
+      targetId={post.id}
+      initialScore={post.score}
+      initialVote={post.userVote}
+      loggedIn={loggedIn}
+    />
+    <div style="flex:1;min-width:0">
+      <div class="post-meta">
+        <a href={`/r/${post.communitySlug}`}>r/{post.communitySlug}</a> ·{" "}
+        <a href={`/u/${post.authorName}`}>{post.authorName}</a> · {timeAgo(post.createdAt)}
+      </div>
+      <h2 class="post-title">
+        {post.type === "link" && post.url ? (
+          <a href={post.url} target="_blank" rel="noopener noreferrer nofollow">{post.title} ↗</a>
+        ) : (
+          <a href={permalink}>{post.title}</a>
+        )}
+      </h2>
+
+      {post.type === "image" && mediaUrl && (
+        <a href={permalink}><img src={mediaUrl} alt={post.title} style="max-width:100%;border-radius:4px" /></a>
+      )}
+
+      {detail && bodyHtml && <div class="prose" set:html={bodyHtml} />}
+      {!detail && post.type === "text" && post.body && (
+        <p class="muted">{post.body.slice(0, 160)}{post.body.length > 160 ? "…" : ""}</p>
+      )}
+
+      <div class="post-meta">
+        <a href={permalink}>💬 {post.commentCount} コメント</a>
+      </div>
+    </div>
+  </div>
+</article>

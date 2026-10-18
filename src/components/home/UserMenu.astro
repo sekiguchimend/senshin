@@ -1,0 +1,45 @@
+---
+// ユーザーメニュー。チップ（アバター+名前+▾）をトリガにした <details> ドロップダウン。
+// 中身: プロフィールへのリンク（遷移）とログアウト（アクション=button+form）。
+import Avatar from "../ui/Avatar.astro";
+import Icon from "../ui/Icon.astro";
+interface Props {
+  username: string;
+  name?: string;
+  image?: string | null;
+}
+const { username, name, image } = Astro.props;
+---
+<details class="user-menu">
+  <summary class="user-chip" aria-label="アカウントメニュー">
+    <Avatar src={image} name={name ?? username} size={34} />
+    <span class="user-chip__name">{name ?? username}</span>
+    <Icon name="chevron-down" size={16} />
+  </summary>
+  <div class="user-menu__pop" role="menu">
+    <a href={`/u/${username}`} role="menuitem">プロフィール</a>
+    <a href="/submit" role="menuitem">投稿する</a>
+    <hr class="divider" />
+    <form method="POST" action="/api/auth/sign-out">
+      <button type="submit" class="link-btn" role="menuitem">ログアウト</button>
+    </form>
+  </div>
+</details>
+
+<style>
+  .user-menu { position: relative; }
+  .user-menu > summary { list-style: none; cursor: pointer; }
+  .user-menu > summary::-webkit-details-marker { display: none; }
+  .user-menu__pop {
+    position: absolute; right: 0; top: calc(100% + 8px); min-width: 180px;
+    background: var(--white); border: 1px solid var(--line); border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-md); padding: 6px; z-index: 60; display: flex; flex-direction: column; gap: 2px;
+  }
+  .user-menu__pop a, .user-menu__pop button {
+    display: block; width: 100%; text-align: left; padding: 9px 12px;
+    border-radius: var(--radius-xs); font-size: 0.88rem; color: var(--ink);
+  }
+  .user-menu__pop a:hover, .user-menu__pop button:hover { background: var(--hover); text-decoration: none; }
+  .user-menu__pop .divider { margin: 4px 0; }
+  .user-menu__pop form { margin: 0; }
+</style>

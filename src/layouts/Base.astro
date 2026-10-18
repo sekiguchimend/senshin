@@ -1,0 +1,33 @@
+---
+import SiteHeader from "../components/home/SiteHeader.astro";
+
+interface Props {
+  title?: string;
+  wide?: boolean;
+  active?: "home" | "communities" | "search" | "submit" | null;
+}
+const { title = "senshin — 掲示板", wide = false, active = null } = Astro.props;
+const user = Astro.locals.user;
+const headerUser = user
+  ? { username: (user as any).username, name: (user as any).name, image: (user as any).image ?? null }
+  : null;
+---
+
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{title}</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <SiteHeader active={active} user={headerUser} searchValue="" />
+    <main class={wide ? "container--wide" : "container"}>
+      <slot />
+    </main>
+    <footer class="footer">
+      <p>senshin — Astro + Preact / Hono / Cloudflare D1 で作った Reddit 風掲示板</p>
+    </footer>
+  </body>
+</html>

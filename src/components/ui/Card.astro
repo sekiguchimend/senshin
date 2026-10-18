@@ -1,0 +1,14 @@
+---
+// 汎用の面。padding を外したい場合（カバー画像等）は flush。
+interface Props {
+  flush?: boolean;
+  as?: string;
+  class?: string;
+}
+const { flush = false, as = "div", class: cls = "" } = Astro.props;
+const Tag = as as any;
+const style = flush ? "padding:0" : undefined;
+---
+<Tag class={`card ${cls}`} style={style}>
+  <slot />
+</Tag>

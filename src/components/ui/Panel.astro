@@ -1,0 +1,25 @@
+---
+// 見出し付きの面。title + 任意アクション（action スロット）+ body スロット。
+// 「すべてカード化」を避けるため、見出しと中身の構造を明示する箱として使う。
+interface Props {
+  title?: string;
+  icon?: string;
+  class?: string;
+}
+import Icon from "./Icon.astro";
+const { title, icon, class: cls = "" } = Astro.props;
+const hasAction = Astro.slots.has("action");
+---
+<section class={`panel ${cls}`}>
+  {title && (
+    <header class="panel__head">
+      {icon && <Icon name={icon} size={18} />}
+      <h3 class="panel__title">{title}</h3>
+      {hasAction && <div class="panel__action"><slot name="action" /></div>}
+    </header>
+  )}
+  <div class="panel__body">
+    <slot />
+  </div>
+  {Astro.slots.has("foot") && <footer class="panel__foot"><slot name="foot" /></footer>}
+</section>

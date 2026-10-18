@@ -1,0 +1,35 @@
+---
+// 今週のカレンダー（右カラム）。今日を基準に日〜土を表示し、今日を強調。
+// 日付は SSR 時のサーバー時刻から算出（実データ）。
+import Icon from "../ui/Icon.astro";
+const now = new Date();
+const dow = now.getDay(); // 0=日
+const sunday = new Date(now);
+sunday.setDate(now.getDate() - dow);
+const dowLabels = ["日", "月", "火", "水", "木", "金", "土"];
+const days = Array.from({ length: 7 }, (_, i) => {
+  const d = new Date(sunday);
+  d.setDate(sunday.getDate() + i);
+  return { dow: dowLabels[i], num: d.getDate(), isToday: d.toDateString() === now.toDateString() };
+});
+const monthLabel = `${now.getFullYear()}年${now.getMonth() + 1}月`;
+---
+<section class="panel">
+  <div class="panel__body">
+    <div class="calendar__head">
+      <span class="calendar__month">{monthLabel}</span>
+      <div class="calendar__nav">
+        <span class="icon-btn" aria-hidden="true"><Icon name="chevron-left" size={16} /></span>
+        <span class="icon-btn" aria-hidden="true"><Icon name="chevron-right" size={16} /></span>
+      </div>
+    </div>
+    <div class="calendar__week">
+      {days.map((d) => (
+        <div class={`cal-day ${d.isToday ? "is-today" : ""}`} aria-current={d.isToday ? "date" : undefined}>
+          <span class="cal-day__dow">{d.dow}</span>
+          <span class="cal-day__num">{d.num}</span>
+        </div>
+      ))}
+    </div>
+  </div>
+</section>

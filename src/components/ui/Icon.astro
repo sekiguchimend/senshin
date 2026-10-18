@@ -1,0 +1,55 @@
+---
+// 共通アイコン。Lucide（astro-icon + @iconify-json/lucide）に統一。
+// 色は currentColor（CSS 側で制御）。既存の呼び出し名を Lucide 名にマップする。
+import { Icon as Lucide } from "astro-icon/components";
+
+interface Props {
+  name: string;
+  size?: number;
+  class?: string;
+  strokeWidth?: number;
+  title?: string;
+  // 後方互換（旧デュオトーン実装の prop。Lucide は単線のため描画には影響しない）
+  mono?: boolean;
+  solid?: boolean;
+}
+const { name, size = 20, class: cls = "", strokeWidth, title } = Astro.props;
+
+// アプリ内の呼び名 → Lucide のアイコン名
+const MAP: Record<string, string> = {
+  home: "house",
+  compass: "compass",
+  layers: "layers",
+  bell: "bell",
+  mail: "mail",
+  search: "search",
+  "chevron-down": "chevron-down",
+  "chevron-right": "chevron-right",
+  "chevron-left": "chevron-left",
+  more: "ellipsis",
+  heart: "heart",
+  comment: "message-circle",
+  share: "share-2",
+  bookmark: "bookmark",
+  plus: "plus",
+  check: "check",
+  external: "external-link",
+  link: "link",
+  image: "image",
+  paperclip: "paperclip",
+  users: "users",
+  flame: "flame",
+  calendar: "calendar",
+  help: "circle-help",
+};
+const resolved = MAP[name] ?? name;
+---
+<Lucide
+  name={`lucide:${resolved}`}
+  width={size}
+  height={size}
+  class={`icon ${cls}`}
+  title={title}
+  aria-hidden={title ? undefined : "true"}
+  style={strokeWidth ? `--icon-stroke:${strokeWidth}` : undefined}
+/>

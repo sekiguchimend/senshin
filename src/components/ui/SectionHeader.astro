@@ -1,0 +1,13 @@
+---
+// 面の外に置く見出し（例: 「おすすめ」）。右側に action スロット。
+interface Props {
+  title: string;
+  as?: string;
+}
+const { title, as = "h2" } = Astro.props;
+const Heading = as as any;
+---
+<div class="section-head">
+  <Heading class="section-head__title">{title}</Heading>
+  {Astro.slots.has("action") && <div class="section-head__action"><slot name="action" /></div>}
+</div>

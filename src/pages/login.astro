@@ -1,0 +1,27 @@
+---
+import Base from "../layouts/Base.astro";
+import AuthForm from "../components/AuthForm.tsx";
+export const prerender = false;
+if (Astro.locals.user) return Astro.redirect("/");
+---
+<Base title="ログイン — senshin">
+  <div class="auth-wrap">
+    <div class="card">
+      <h1 class="auth-title">おかえりなさい</h1>
+      <p class="muted auth-sub">アカウントにログインして続ける</p>
+      <AuthForm client:load mode="login" />
+      <p class="muted auth-switch">
+        アカウントがない場合は <a href="/register">新規登録</a>
+      </p>
+    </div>
+  </div>
+
+  <style>
+    .auth-wrap { max-width: 420px; margin: 40px auto; }
+    .auth-title { margin: 0; font-size: 1.15rem; font-weight: 700; }
+    .auth-sub { margin: 6px 0 20px; }
+    .auth-switch { margin-top: 18px; }
+    .auth-wrap :global(form.stack) { max-width: none; }
+    .auth-wrap :global(form.stack .btn) { width: 100%; }
+  </style>
+</Base>

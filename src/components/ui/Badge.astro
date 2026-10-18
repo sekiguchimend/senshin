@@ -1,0 +1,12 @@
+---
+// 状態バッジ（例: ● 24人がアクティブ）。dot でインジケータ表示。
+interface Props {
+  dot?: boolean;
+  class?: string;
+}
+const { dot = false, class: cls = "" } = Astro.props;
+---
+<span class={`badge ${cls}`}>
+  {dot && <span class="badge__dot" aria-hidden="true"></span>}
+  <slot />
+</span>

@@ -1,0 +1,12 @@
+---
+// 未ログイン時の左カラムカード。登録/ログインへ誘導。
+import LinkButton from "../ui/LinkButton.astro";
+---
+<article class="card">
+  <h2 style="margin:0 0 6px;font-size:1.05rem">senshin へようこそ</h2>
+  <p class="muted" style="margin:0 0 14px">サブレに参加して投稿・コメント・投票しよう。</p>
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <LinkButton href="/register" block>新規登録</LinkButton>
+    <LinkButton href="/login" variant="outline" block>ログイン</LinkButton>
+  </div>
+</article>

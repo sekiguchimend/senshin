@@ -1,0 +1,53 @@
+---
+// サブレ詳細ページのヘッダー。バナー + アバター + タイトル + メタ + 操作。
+// 操作: 購読=JoinButton(アクション), 投稿=LinkButton(遷移/ログイン時のみ)。
+import Avatar from "../ui/Avatar.astro";
+import Badge from "../ui/Badge.astro";
+import LinkButton from "../ui/LinkButton.astro";
+import JoinButton from "../JoinButton.tsx";
+interface Props {
+  slug: string;
+  title: string;
+  description?: string | null;
+  memberCount: number;
+  joined: boolean;
+  loggedIn: boolean;
+}
+const { slug, title, description, memberCount, joined, loggedIn } = Astro.props;
+---
+<article class="card community-header">
+  <div class="community-header__banner" aria-hidden="true"></div>
+  <div class="community-header__bar">
+    <div class="community-header__avatar">
+      <Avatar src={null} name={title} size={72} square />
+    </div>
+    <div class="community-header__body">
+      <h1 class="community-header__title">{title}</h1>
+      <div class="community-header__meta">
+        <span>r/{slug}</span>
+        <Badge dot>{memberCount.toLocaleString()} メンバー</Badge>
+      </div>
+    </div>
+    <div class="community-header__actions">
+      <JoinButton client:load slug={slug} initialJoined={joined} loggedIn={loggedIn} />
+      {loggedIn && <LinkButton href={`/submit?r=${slug}`} variant="outline" size="sm">投稿</LinkButton>}
+    </div>
+  </div>
+  {description && <p class="community-header__desc muted">{description}</p>}
+
+  <style>
+    .community-header { padding: 0; overflow: hidden; }
+    .community-header__banner { height: 96px; background: linear-gradient(135deg, var(--n-300), var(--n-150)); }
+    .community-header__bar { display: flex; align-items: flex-end; gap: 14px; padding: 0 18px; margin-top: -26px; }
+    .community-header__avatar :global(.avatar) { box-shadow: 0 0 0 4px var(--surface), var(--shadow-sm); }
+    .community-header__body { flex: 1; min-width: 0; padding-bottom: 2px; }
+    .community-header__title { margin: 0; font-size: 1.35rem; font-weight: 800; letter-spacing: -0.02em; }
+    .community-header__meta { display: flex; align-items: center; gap: 10px; margin-top: 3px; color: var(--text-3); font-size: 0.85rem; }
+    .community-header__actions { display: flex; gap: 8px; flex: none; padding-bottom: 2px; }
+    .community-header__desc { margin: 12px 0 0; padding: 0 18px 18px; }
+    @media (max-width: 560px) {
+      .community-header__bar { flex-wrap: wrap; }
+      .community-header__actions { width: 100%; }
+    }
+  </style>
+</article>

@@ -1,0 +1,57 @@
+---
+// 一覧用の投稿行（検索結果・プロフィール）。掲示板の compact 行アナトミー:
+// 左にスコアブロック、右に 種別フレア + タイトル + メタ(コミュニティ/投稿者/時刻/コメント)。
+// 多数行をさばくため投票は非対話（詳細ページで投票）。タイトルは遷移リンク。
+import Icon from "../ui/Icon.astro";
+import { timeAgo } from "../../lib/utils";
+interface Props {
+  id: string;
+  title: string;
+  communitySlug: string;
+  score: number;
+  commentCount: number;
+  createdAt: Date;
+  authorName?: string | null;
+  type?: string;
+}
+const { id, title, communitySlug, score, commentCount, createdAt, authorName = null, type } = Astro.props;
+const permalink = `/r/${communitySlug}/${id}`;
+const flair = type ? ({ text: "テキスト", link: "リンク", image: "画像" } as Record<string, string>)[type] : null;
+const fmt = (n: number) => (Math.abs(n) >= 1000 ? `${(n / 1000).toFixed(1)}k` : `${n}`);
+---
+<article class="post-item">
+  <div class="post-item__score" aria-label={`スコア ${score}`}>
+    <Icon name="chevron-up" size={15} />
+    <span>{fmt(score)}</span>
+  </div>
+  <div class="post-item__main">
+    {flair && <span class="post-item__flair">{flair}</span>}
+    <a class="post-item__title" href={permalink}>{title}</a>
+    <div class="post-item__meta">
+      <a href={`/r/${communitySlug}`}>r/{communitySlug}</a>
+      {authorName && <> · <a href={`/u/${authorName}`}>{authorName}</a></>}
+      · {timeAgo(createdAt)}
+      · <a href={permalink} class="post-item__comments"><Icon name="comment" size={13} /> {fmt(commentCount)}</a>
+    </div>
+  </div>
+
+  <style>
+    .post-item { display: flex; gap: 14px; padding: 14px 4px; align-items: flex-start; }
+    .post-item + .post-item { border-top: 1px solid var(--border); }
+    .post-item__score {
+      flex: none; width: 46px; display: flex; flex-direction: column; align-items: center; gap: 1px;
+      padding: 6px 0; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--border);
+      color: var(--text-2); font-weight: 800; font-size: 0.82rem;
+    }
+    .post-item__score :global(.icon) { color: var(--text-3); }
+    .post-item__main { min-width: 0; flex: 1; }
+    .post-item__flair { display: inline-block; margin-bottom: 4px; padding: 2px 8px; font-size: 0.68rem; font-weight: 700;
+      color: var(--text-2); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--pill); }
+    .post-item__title { display: block; font-size: 0.98rem; font-weight: 600; color: var(--text); line-height: 1.4; }
+    .post-item__title:hover { text-decoration: underline; }
+    .post-item__meta { font-size: 0.8rem; color: var(--text-3); margin-top: 5px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+    .post-item__meta a { color: var(--text-2); }
+    .post-item__comments { display: inline-flex; align-items: center; gap: 4px; }
+    .post-item__comments :global(.icon) { color: var(--text-3); }
+  </style>
+</article>

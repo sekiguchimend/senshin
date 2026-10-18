@@ -1,0 +1,12 @@
+---
+// タグ/チップのリスト。href 付きならリンク（サブレ・興味）。
+import Tag from "../ui/Tag.astro";
+interface Item { label: string; href?: string }
+interface Props { items: Item[]; outline?: boolean }
+const { items, outline = false } = Astro.props;
+---
+<div class="chip-row">
+  {items.map((it) => (
+    <Tag href={it.href ?? null} outline={outline}>{it.label}</Tag>
+  ))}
+</div>

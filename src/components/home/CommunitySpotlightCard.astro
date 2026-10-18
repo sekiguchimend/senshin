@@ -1,0 +1,29 @@
+---
+// コミュニティ・スポットライト（参考画像の求人カード相当）。
+// ブランドアバター + タイトル + メタ + 保存。タイトルは遷移リンク。
+import Avatar from "../ui/Avatar.astro";
+import IconButton from "../ui/IconButton.astro";
+import LinkButton from "../ui/LinkButton.astro";
+interface Props {
+  community: { slug: string; title: string; description?: string | null; memberCount: number };
+}
+const { community } = Astro.props;
+---
+<article class="card">
+  <div class="spotlight">
+    <Avatar src={null} name={community.title} size={48} square href={`/r/${community.slug}`} />
+    <div class="spotlight__body">
+      <h3 class="spotlight__title"><a href={`/r/${community.slug}`}>{community.title}</a></h3>
+      <div class="spotlight__meta">
+        <span>r/{community.slug}</span>
+        <span class="sep" aria-hidden="true"></span>
+        <span>{community.memberCount.toLocaleString()} メンバー</span>
+      </div>
+      {community.description && <p class="muted" style="margin:8px 0 0">{community.description}</p>}
+    </div>
+    <IconButton icon="bookmark" label="保存" size={18} />
+  </div>
+  <div style="margin-top:14px">
+    <LinkButton href={`/r/${community.slug}`} variant="outline" size="sm">このサブレを見る</LinkButton>
+  </div>
+</article>

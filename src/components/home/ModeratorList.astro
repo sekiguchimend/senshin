@@ -1,0 +1,29 @@
+---
+// モデレーター一覧ウィジェット（サブレ詳細の右サイドバー）。実データ(role=moderator)。
+import Panel from "../ui/Panel.astro";
+import Avatar from "../ui/Avatar.astro";
+interface Mod { username: string; name: string; image?: string | null }
+interface Props { mods: Mod[] }
+const { mods } = Astro.props;
+---
+<Panel title="モデレーター">
+  {mods.length === 0 ? (
+    <p class="muted" style="margin:0">モデレーターがいません。</p>
+  ) : (
+    <ul class="modlist">
+      {mods.map((m) => (
+        <li>
+          <Avatar src={m.image} name={m.name ?? m.username} size={30} href={`/u/${m.username}`} />
+          <a href={`/u/${m.username}`} class="modlist__name">u/{m.username}</a>
+        </li>
+      ))}
+    </ul>
+  )}
+
+  <style>
+    .modlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+    .modlist li { display: flex; align-items: center; gap: 10px; }
+    .modlist__name { font-size: 0.86rem; font-weight: 600; color: var(--text); }
+    .modlist__name:hover { text-decoration: underline; }
+  </style>
+</Panel>

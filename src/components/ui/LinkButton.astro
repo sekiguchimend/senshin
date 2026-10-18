@@ -1,0 +1,30 @@
+---
+// 画面遷移用。見た目はボタンだが実体は <a>。「投稿する」等のナビゲーションに使う。
+interface Props {
+  href: string;
+  variant?: "primary" | "outline" | "ghost";
+  size?: "sm" | "md" | "lg";
+  block?: boolean;
+  external?: boolean;
+  class?: string;
+}
+const {
+  href,
+  variant = "primary",
+  size = "md",
+  block = false,
+  external = false,
+  class: cls = "",
+} = Astro.props;
+const classes = [
+  "btn",
+  `btn--${variant}`,
+  size !== "md" && `btn--${size}`,
+  block && "btn--block",
+  cls,
+].filter(Boolean).join(" ");
+const ext = external ? { target: "_blank", rel: "noopener noreferrer" } : {};
+---
+<a href={href} class={classes} {...ext}>
+  <slot />
+</a>

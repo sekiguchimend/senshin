@@ -1,0 +1,16 @@
+---
+// 検索フォーム。実体は role="search" の <form> で GET /search に送る。
+// block=true で横幅いっぱい（検索ページのヒーロー用）。
+import Icon from "../ui/Icon.astro";
+interface Props { value?: string; placeholder?: string; block?: boolean; autofocus?: boolean }
+const { value = "", placeholder = "サブレや投稿を検索", block = false, autofocus = false } = Astro.props;
+---
+<form class={`searchbar ${block ? "searchbar--block" : ""}`} role="search" method="GET" action="/search">
+  <Icon name="search" size={18} />
+  <input type="search" name="q" value={value} placeholder={placeholder} aria-label="検索" autocomplete="off" autofocus={autofocus} />
+  <button type="submit" aria-label="検索する"><Icon name="chevron-right" size={16} /></button>
+</form>
+
+<style>
+  .searchbar--block { width: 100%; height: 50px; }
+</style>

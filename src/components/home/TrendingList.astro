@@ -1,0 +1,24 @@
+---
+// 急上昇の投稿リスト（右カラム）。順位 + タイトル（遷移リンク）+ メタ。
+interface Item {
+  id: string;
+  title: string;
+  communitySlug: string;
+  score: number;
+  commentCount: number;
+}
+interface Props { items: Item[] }
+const { items } = Astro.props;
+---
+<div class="tlist">
+  {items.map((it, i) => (
+    <div class="titem">
+      <span class="titem__rank">{i + 1}</span>
+      <div class="titem__main">
+        <a class="titem__title" href={`/r/${it.communitySlug}/${it.id}`}>{it.title}</a>
+        <div class="titem__meta">r/{it.communitySlug} · {it.score} スコア · 💬 {it.commentCount}</div>
+      </div>
+    </div>
+  ))}
+  {items.length === 0 && <p class="muted" style="margin:4px 0">まだ投稿がありません。</p>}
+</div>

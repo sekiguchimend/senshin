@@ -1,0 +1,22 @@
+---
+// パンくずリスト。階層のあるページで「戻るボタン」の代わりに現在位置を示す。
+// items: 末尾が現在ページ（リンク無し / aria-current）。
+import Icon from "./Icon.astro";
+interface Crumb { label: string; href?: string }
+interface Props { items: Crumb[] }
+const { items } = Astro.props;
+---
+<nav class="breadcrumb" aria-label="パンくずリスト">
+  <ol>
+    {items.map((c, i) => (
+      <li>
+        {i > 0 && <Icon name="chevron-right" size={14} mono />}
+        {c.href && i < items.length - 1 ? (
+          <a href={c.href}>{c.label}</a>
+        ) : (
+          <span aria-current="page">{c.label}</span>
+        )}
+      </li>
+    ))}
+  </ol>
+</nav>

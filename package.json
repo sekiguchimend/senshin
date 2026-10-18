@@ -1,0 +1,45 @@
+{
+  "name": "senshin",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "wrangler dev ./dist/_worker.js/index.js",
+    "deploy": "astro build && wrangler deploy",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate:local": "wrangler d1 migrations apply senshin-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply senshin-db --remote",
+    "db:studio": "drizzle-kit studio",
+    "auth:generate": "better-auth generate",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "typecheck": "astro check"
+  },
+  "dependencies": {
+    "@astrojs/cloudflare": "^12.0.0",
+    "@astrojs/preact": "^4.0.0",
+    "@iconify-json/lucide": "^1.2.145",
+    "astro": "^5.0.0",
+    "astro-icon": "^1.2.0",
+    "better-auth": "^1.2.0",
+    "drizzle-orm": "^0.45.2",
+    "hono": "^4.6.0",
+    "lucide-preact": "^1.59.0",
+    "marked": "^14.0.0",
+    "nanoid": "^5.0.0",
+    "preact": "^10.24.0",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.10",
+    "@cloudflare/workers-types": "^4.20241127.0",
+    "@playwright/test": "^1.48.0",
+    "@types/node": "^26.6.5",
+    "drizzle-kit": "^0.31.4",
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0",
+    "wrangler": "^3.90.0"
+  }
+}

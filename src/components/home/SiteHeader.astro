@@ -1,0 +1,42 @@
+---
+// サイト共通ヘッダー。ロゴ / 検索 / アイコンナビ / ユーザーメニュー。
+import SearchBar from "./SearchBar.astro";
+import NavIconLink from "./NavIconLink.astro";
+import UserMenu from "./UserMenu.astro";
+import LinkButton from "../ui/LinkButton.astro";
+
+interface Props {
+  active?: "home" | "communities" | "search" | "submit" | null;
+  user?: { username: string; name?: string; image?: string | null } | null;
+  searchValue?: string;
+}
+const { active = null, user = null, searchValue = "" } = Astro.props;
+---
+<header class="site-header">
+  <a href="/" class="site-logo" aria-label="senshin ホーム">
+    <span class="site-logo__mark" aria-hidden="true">S</span>
+    <span>senshin</span>
+  </a>
+
+  <SearchBar value={searchValue} />
+
+  <nav class="header-nav" aria-label="メインナビゲーション">
+    <NavIconLink href="/" icon="home" label="ホーム" active={active === "home"} />
+    <NavIconLink href="/communities" icon="compass" label="サブレを探す" active={active === "communities"} />
+    <NavIconLink href="/search" icon="search" label="検索" active={active === "search"} />
+    {user && (
+      <>
+        <NavIconLink href="/submit" icon="plus" label="投稿する" active={active === "submit"} />
+        <span class="header-divider" aria-hidden="true"></span>
+        <UserMenu username={user.username} name={user.name} image={user.image} />
+      </>
+    )}
+    {!user && (
+      <>
+        <span class="header-divider" aria-hidden="true"></span>
+        <a href="/login" class="btn btn--ghost btn--sm">ログイン</a>
+        <LinkButton href="/register" size="sm">新規登録</LinkButton>
+      </>
+    )}
+  </nav>
+</header>

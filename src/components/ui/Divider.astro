@@ -1,0 +1,5 @@
+---
+interface Props { class?: string }
+const { class: cls = "" } = Astro.props;
+---
+<hr class={`divider ${cls}`} />
