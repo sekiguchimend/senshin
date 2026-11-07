@@ -21,8 +21,8 @@ const defaultSlug = url.searchParams.get("r") ?? undefined;
     <Panel title="投稿する">
       {communities.length === 0 ? (
         <div>
-          <p class="muted" style="margin:0 0 14px">投稿するにはサブレが必要です。</p>
-          <LinkButton href="/communities">サブレを作成する</LinkButton>
+          <p class="muted" style="margin:0 0 14px">投稿するにはグループが必要です。</p>
+          <LinkButton href="/groups">グループを作成する</LinkButton>
         </div>
       ) : (
         <PostForm

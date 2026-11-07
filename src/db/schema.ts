@@ -21,6 +21,9 @@ export const user = sqliteTable("user", {
   // カルマ（投票と連動して集計）
   postKarma: integer("post_karma").notNull().default(0),
   commentKarma: integer("comment_karma").notNull().default(0),
+  // フォロー関係のカウント（follow テーブルと連動して集計）
+  followerCount: integer("follower_count").notNull().default(0),
+  followingCount: integer("following_count").notNull().default(0),
   // ユーザー設定
   theme: text("theme", { enum: ["light", "dark", "system"] })
     .notNull()
@@ -92,12 +95,12 @@ export const verification = sqliteTable("verification", {
 // アプリケーションテーブル
 // =====================================================================
 
-// サブレ (コミュニティ)
+// グループ (コミュニティ)
 export const community = sqliteTable(
   "community",
   {
     id: text("id").primaryKey(),
-    slug: text("slug").notNull().unique(), // URL用: /r/:slug
+    slug: text("slug").notNull().unique(), // URL用: /g/:slug
     title: text("title").notNull(),
     description: text("description"),
     createdBy: text("created_by")
@@ -113,7 +116,7 @@ export const community = sqliteTable(
   }),
 );
 
-// サブレのメンバーシップ（購読 + ロール）
+// グループのメンバーシップ（購読 + ロール）
 export const communityMember = sqliteTable(
   "community_member",
   {
@@ -291,7 +294,7 @@ export const notification = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     type: text("type", {
-      enum: ["comment_reply", "post_reply", "mention", "mod", "system"],
+      enum: ["comment_reply", "post_reply", "mention", "mod", "system", "follow"],
     }).notNull(),
     actorId: text("actor_id"), // 行為者（通知を発生させたユーザー）
     targetType: text("target_type", { enum: ["post", "comment", "message"] }),
@@ -309,11 +312,42 @@ export const notification = sqliteTable(
   }),
 );
 
+// DM 会話（1:1）。user1Id < user2Id となるよう正規化して1ペア1行。
+// 受信箱の一覧・並び替え・プレビューを高速化するためのキャッシュ行。
+export const conversation = sqliteTable(
+  "conversation",
+  {
+    id: text("id").primaryKey(),
+    user1Id: text("user1_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    user2Id: text("user2_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    lastMessageAt: integer("last_message_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+    lastMessageText: text("last_message_text"), // プレビュー（短縮）
+    lastSenderId: text("last_sender_id"),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (t) => ({
+    uniqPair: unique("conversation_pair_uniq").on(t.user1Id, t.user2Id),
+    user1Idx: index("conversation_user1_idx").on(t.user1Id, t.lastMessageAt),
+    user2Idx: index("conversation_user2_idx").on(t.user2Id, t.lastMessageAt),
+  }),
+);
+
 // ダイレクトメッセージ
 export const message = sqliteTable(
   "message",
   {
     id: text("id").primaryKey(),
+    conversationId: text("conversation_id").references(() => conversation.id, {
+      onDelete: "cascade",
+    }),
     senderId: text("sender_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
@@ -329,10 +363,11 @@ export const message = sqliteTable(
   (t) => ({
     recipientIdx: index("message_recipient_idx").on(t.recipientId, t.isRead),
     pairIdx: index("message_pair_idx").on(t.senderId, t.recipientId),
+    convIdx: index("message_conv_idx").on(t.conversationId, t.createdAt),
   }),
 );
 
-// サブレBAN（ユーザー単位）
+// グループBAN（ユーザー単位）
 export const ban = sqliteTable(
   "ban",
   {
@@ -374,7 +409,7 @@ export const flair = sqliteTable(
   }),
 );
 
-// サブレルール
+// グループルール
 export const communityRule = sqliteTable(
   "community_rule",
   {
@@ -517,6 +552,7 @@ export type Report = typeof report.$inferSelect;
 export type Saved = typeof saved.$inferSelect;
 export type Notification = typeof notification.$inferSelect;
 export type Message = typeof message.$inferSelect;
+export type Conversation = typeof conversation.$inferSelect;
 export type Ban = typeof ban.$inferSelect;
 export type Flair = typeof flair.$inferSelect;
 export type CommunityRule = typeof communityRule.$inferSelect;

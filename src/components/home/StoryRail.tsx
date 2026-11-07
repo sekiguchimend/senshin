@@ -26,12 +26,14 @@ export default function StoryRail({ items }: Props) {
           const initial = (it.name || it.username || "?").trim().charAt(0) || "?";
           return (
             <a class="story" href={`/u/${it.username}`} key={it.username} aria-label={it.name || it.username}>
-              <span class="avatar avatar--ring" style="width:56px;height:56px;font-size:22px">
-                {it.image ? (
-                  <img src={it.image} alt="" loading="lazy" />
-                ) : (
-                  <span aria-hidden="true">{initial}</span>
-                )}
+              <span class="story__ring">
+                <span class="avatar" style="width:56px;height:56px;font-size:22px">
+                  {it.image ? (
+                    <img src={it.image} alt="" loading="lazy" />
+                  ) : (
+                    <span aria-hidden="true">{initial}</span>
+                  )}
+                </span>
               </span>
               <span class="story__name">{it.name || it.username}</span>
             </a>

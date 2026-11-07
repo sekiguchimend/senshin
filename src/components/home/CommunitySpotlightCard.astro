@@ -11,11 +11,11 @@ const { community } = Astro.props;
 ---
 <article class="card">
   <div class="spotlight">
-    <Avatar src={null} name={community.title} size={48} square href={`/r/${community.slug}`} />
+    <Avatar src={null} name={community.title} size={48} square href={`/g/${community.slug}`} />
     <div class="spotlight__body">
-      <h3 class="spotlight__title"><a href={`/r/${community.slug}`}>{community.title}</a></h3>
+      <h3 class="spotlight__title"><a href={`/g/${community.slug}`}>{community.title}</a></h3>
       <div class="spotlight__meta">
-        <span>r/{community.slug}</span>
+        <span>g/{community.slug}</span>
         <span class="sep" aria-hidden="true"></span>
         <span>{community.memberCount.toLocaleString()} メンバー</span>
       </div>
@@ -24,6 +24,6 @@ const { community } = Astro.props;
     <IconButton icon="bookmark" label="保存" size={18} />
   </div>
   <div style="margin-top:14px">
-    <LinkButton href={`/r/${community.slug}`} variant="outline" size="sm">このサブレを見る</LinkButton>
+    <LinkButton href={`/g/${community.slug}`} variant="outline" size="sm">このグループを見る</LinkButton>
   </div>
 </article>

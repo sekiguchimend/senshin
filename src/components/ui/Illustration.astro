@@ -13,7 +13,7 @@ interface Props {
 const { name = "empty", src = null, size = 200, class: cls = "", alt = "" } = Astro.props;
 // グレースケール ramp（黒白テーマ内）。
 const G1 = "#efefef", G2 = "#e3e3e3", G3 = "#d4d4d4";
-const INK = "#333333", INK2 = "#323232";
+const INK = "#171717", INK2 = "#171717";
 ---
 {src ? (
   <img src={src} alt={alt} width={size} style={`max-width:100%;height:auto`} class={`illu ${cls}`} loading="lazy" />

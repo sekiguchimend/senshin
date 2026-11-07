@@ -1,0 +1,93 @@
+---
+import Base from "../../layouts/Base.astro";
+import { and, eq, or, desc, sql } from "drizzle-orm";
+import { user as userTable, conversation, message, block } from "../../db/schema";
+import { dbFromLocals } from "../../lib/queries";
+import Avatar from "../../components/ui/Avatar.astro";
+import EmptyState from "../../components/ui/EmptyState.astro";
+import { timeAgo } from "../../lib/utils";
+export const prerender = false;
+
+const db = dbFromLocals(Astro.locals);
+const viewer = Astro.locals.user as any;
+if (!viewer) return Astro.redirect("/login");
+
+const convs = await db
+  .select()
+  .from(conversation)
+  .where(or(eq(conversation.user1Id, viewer.id), eq(conversation.user2Id, viewer.id)))
+  .orderBy(desc(conversation.lastMessageAt))
+  .limit(50);
+
+// ブロック関係にある相手を除外するため、ブロック集合を取得
+const blocks = await db
+  .select({ blockerId: block.blockerId, blockedId: block.blockedId })
+  .from(block)
+  .where(or(eq(block.blockerId, viewer.id), eq(block.blockedId, viewer.id)));
+const blockedSet = new Set<string>();
+for (const b of blocks) {
+  blockedSet.add(b.blockerId === viewer.id ? b.blockedId : b.blockerId);
+}
+
+const items = [];
+for (const conv of convs) {
+  const otherId = conv.user1Id === viewer.id ? conv.user2Id : conv.user1Id;
+  if (blockedSet.has(otherId)) continue;
+  const other = await db
+    .select({ username: userTable.username, name: userTable.name, image: userTable.image })
+    .from(userTable)
+    .where(eq(userTable.id, otherId))
+    .limit(1);
+  if (!other.length) continue;
+  const unreadRows = await db
+    .select({ n: sql<number>`count(*)` })
+    .from(message)
+    .where(
+      and(eq(message.conversationId, conv.id), eq(message.recipientId, viewer.id), eq(message.isRead, false)),
+    );
+  items.push({
+    username: other[0].username,
+    name: other[0].name,
+    image: other[0].image,
+    preview: conv.lastMessageText,
+    at: conv.lastMessageAt,
+    fromMe: conv.lastSenderId === viewer.id,
+    unread: Number(unreadRows[0]?.n ?? 0),
+  });
+}
+---
+<Base title="メッセージ — senshin">
+  <div class="dm-inbox">
+    <h1 class="dm-inbox__title">メッセージ</h1>
+    {items.length === 0 ? (
+      <div class="card">
+        <EmptyState
+          illustration="empty"
+          title="まだ会話がありません"
+          message="プロフィールの「メッセージ」から会話を始めましょう。"
+        />
+      </div>
+    ) : (
+      <ul class="dm-list card">
+        {items.map((it) => (
+          <li>
+            <a class={`dm-item ${it.unread > 0 ? "is-unread" : ""}`} href={`/messages/${it.username}`}>
+              <Avatar src={it.image} name={it.name ?? it.username} size={48} />
+              <div class="dm-item__main">
+                <div class="dm-item__top">
+                  <span class="dm-item__name">{it.name ?? it.username}</span>
+                  <span class="dm-item__time">{timeAgo(it.at)}</span>
+                </div>
+                <div class="dm-item__preview">
+                  {it.fromMe && <span class="dm-item__you">自分: </span>}
+                  {it.preview ?? ""}
+                </div>
+              </div>
+              {it.unread > 0 && <span class="dm-item__badge">{it.unread > 9 ? "9+" : it.unread}</span>}
+            </a>
+          </li>
+        ))}
+      </ul>
+    )}
+  </div>
+</Base>

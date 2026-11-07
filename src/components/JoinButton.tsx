@@ -23,7 +23,7 @@ export default function JoinButton({ slug, initialJoined, loggedIn }: Props) {
     setBusy(false);
   }
 
-  // 購読中は outline（二次アクション）、未購読は primary。状態を見た目で区別。
+  // 参加中は outline（二次アクション）、未参加は primary。状態を見た目で区別。
   return (
     <button
       class={`btn btn--sm ${joined ? "btn--outline" : "btn--primary"}`}
@@ -31,7 +31,7 @@ export default function JoinButton({ slug, initialJoined, loggedIn }: Props) {
       disabled={busy}
       aria-pressed={joined}
     >
-      {joined ? "購読中 ✓" : "購読する"}
+      {joined ? "参加中 ✓" : "参加する"}
     </button>
   );
 }

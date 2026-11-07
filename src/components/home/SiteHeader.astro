@@ -4,6 +4,7 @@ import SearchBar from "./SearchBar.astro";
 import NavIconLink from "./NavIconLink.astro";
 import UserMenu from "./UserMenu.astro";
 import LinkButton from "../ui/LinkButton.astro";
+import MessagesNav from "../MessagesNav.tsx";
 
 interface Props {
   active?: "home" | "communities" | "search" | "submit" | null;
@@ -14,19 +15,19 @@ const { active = null, user = null, searchValue = "" } = Astro.props;
 ---
 <header class="site-header">
   <a href="/" class="site-logo" aria-label="senshin ホーム">
-    <span class="site-logo__mark" aria-hidden="true">S</span>
-    <span>senshin</span>
+    <img class="site-logo__img" src="/logo.png" alt="senshin" />
   </a>
 
   <SearchBar value={searchValue} />
 
   <nav class="header-nav" aria-label="メインナビゲーション">
     <NavIconLink href="/" icon="home" label="ホーム" active={active === "home"} />
-    <NavIconLink href="/communities" icon="compass" label="サブレを探す" active={active === "communities"} />
+    <NavIconLink href="/groups" icon="telescope" label="グループを探す" active={active === "communities"} />
     <NavIconLink href="/search" icon="search" label="検索" active={active === "search"} />
     {user && (
       <>
-        <NavIconLink href="/submit" icon="plus" label="投稿する" active={active === "submit"} />
+        <MessagesNav client:load />
+        <NavIconLink href="/submit" icon="square-pen" label="投稿する" active={active === "submit"} />
         <span class="header-divider" aria-hidden="true"></span>
         <UserMenu username={user.username} name={user.name} image={user.image} />
       </>

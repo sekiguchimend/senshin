@@ -3,7 +3,7 @@
 // block=true で横幅いっぱい（検索ページのヒーロー用）。
 import Icon from "../ui/Icon.astro";
 interface Props { value?: string; placeholder?: string; block?: boolean; autofocus?: boolean }
-const { value = "", placeholder = "サブレや投稿を検索", block = false, autofocus = false } = Astro.props;
+const { value = "", placeholder = "グループや投稿を検索", block = false, autofocus = false } = Astro.props;
 ---
 <form class={`searchbar ${block ? "searchbar--block" : ""}`} role="search" method="GET" action="/search">
   <Icon name="search" size={18} />

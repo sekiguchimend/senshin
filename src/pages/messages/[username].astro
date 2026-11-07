@@ -1,0 +1,99 @@
+---
+import Base from "../../layouts/Base.astro";
+import { and, eq, asc, or, sql } from "drizzle-orm";
+import { user as userTable, message, conversation, block } from "../../db/schema";
+import { dbFromLocals } from "../../lib/queries";
+import Avatar from "../../components/ui/Avatar.astro";
+import MessageThread from "../../components/MessageThread.tsx";
+export const prerender = false;
+
+const db = dbFromLocals(Astro.locals);
+const viewer = Astro.locals.user as any;
+if (!viewer) return Astro.redirect("/login");
+
+const { username } = Astro.params;
+const peerRows = await db
+  .select({ id: userTable.id, username: userTable.username, name: userTable.name, image: userTable.image })
+  .from(userTable)
+  .where(eq(userTable.username, username!))
+  .limit(1);
+if (!peerRows.length) return Astro.rewrite("/404");
+const peer = peerRows[0];
+if (peer.id === viewer.id) return Astro.redirect("/messages");
+
+// ブロック関係
+const blockRows = await db
+  .select({ id: block.id })
+  .from(block)
+  .where(
+    or(
+      and(eq(block.blockerId, viewer.id), eq(block.blockedId, peer.id)),
+      and(eq(block.blockerId, peer.id), eq(block.blockedId, viewer.id)),
+    ),
+  )
+  .limit(1);
+const blocked = blockRows.length > 0;
+
+// 会話とメッセージ（正規化ペア）
+const [u1, u2] = viewer.id < peer.id ? [viewer.id, peer.id] : [peer.id, viewer.id];
+const convRows = await db
+  .select({ id: conversation.id })
+  .from(conversation)
+  .where(and(eq(conversation.user1Id, u1), eq(conversation.user2Id, u2)))
+  .limit(1);
+const convId = convRows[0]?.id ?? null;
+
+let msgs: any[] = [];
+if (convId) {
+  msgs = await db
+    .select({
+      id: message.id,
+      body: message.body,
+      senderId: message.senderId,
+      isRead: message.isRead,
+      createdAt: message.createdAt,
+    })
+    .from(message)
+    .where(eq(message.conversationId, convId))
+    .orderBy(asc(message.createdAt))
+    .limit(200);
+  // 自分宛の未読を既読化
+  await db
+    .update(message)
+    .set({ isRead: true })
+    .where(
+      and(eq(message.conversationId, convId), eq(message.recipientId, viewer.id), eq(message.isRead, false)),
+    );
+}
+
+const initialMessages = msgs.map((m) => ({
+  id: m.id,
+  body: m.body,
+  fromMe: m.senderId === viewer.id,
+  isRead: m.isRead,
+  createdAt: m.createdAt instanceof Date ? m.createdAt.getTime() : m.createdAt,
+}));
+---
+<Base title={`${peer.name ?? peer.username} — メッセージ`}>
+  <div class="dm-page">
+    <header class="dm-head">
+      <a href="/messages" class="dm-head__back" aria-label="受信箱へ戻る">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+      </a>
+      <a href={`/u/${peer.username}`} class="dm-head__peer">
+        <Avatar src={peer.image} name={peer.name ?? peer.username} size={38} />
+        <div class="dm-head__id">
+          <span class="dm-head__name">{peer.name ?? peer.username}</span>
+          <span class="dm-head__handle">@{peer.username}</span>
+        </div>
+      </a>
+    </header>
+
+    <MessageThread
+      client:load
+      username={peer.username}
+      initialMessages={initialMessages}
+      initialBlocked={blocked}
+    />
+  </div>
+</Base>

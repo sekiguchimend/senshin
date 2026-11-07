@@ -24,7 +24,6 @@ import PortfolioGallery from "../components/home/PortfolioGallery.astro";
 import StoryRail from "../components/home/StoryRail.tsx";
 import FeedPostCard from "../components/home/FeedPostCard.astro";
 import CommunitySpotlightCard from "../components/home/CommunitySpotlightCard.astro";
-import CalendarWidget from "../components/home/CalendarWidget.astro";
 import TrendingList from "../components/home/TrendingList.astro";
 import CommunityList from "../components/home/CommunityList.astro";
 
@@ -65,16 +64,21 @@ const mediaUrl = (key: string | null) =>
   key ? (env.PUBLIC_R2_PUBLIC_URL ? `${env.PUBLIC_R2_PUBLIC_URL}/${key}` : `/api/media/${key}`) : null;
 const portfolio = recent.map((r: any) => ({
   title: r.title,
-  href: `/r/${r.communitySlug}/${r.id}`,
+  href: `/g/${r.communitySlug}/${r.id}`,
   imageUrl: r.type === "image" ? mediaUrl(r.imageKey) : null,
 }));
-let interests = myComm.map((c: any) => ({ label: `r/${c.slug}`, href: `/r/${c.slug}` }));
-// 興味タグが空なら人気サブレで補完
+let interests = myComm.map((c: any) => ({ label: `g/${c.slug}`, href: `/g/${c.slug}` }));
+// 興味タグが空なら人気グループで補完
 if (interests.length === 0) {
-  interests = topCommunities.map((c) => ({ label: `r/${c.slug}`, href: `/r/${c.slug}` }));
+  interests = topCommunities.map((c) => ({ label: `g/${c.slug}`, href: `/g/${c.slug}` }));
 }
 
-const sorts: Array<[string, string]> = [["hot", "人気"], ["new", "新着"], ["top", "トップ"]];
+const sorts: Array<{ key: string; label: string; icon: string; desc: string }> = [
+  { key: "hot", label: "人気", icon: "flame", desc: "勢いのある投稿" },
+  { key: "new", label: "新着", icon: "clock", desc: "投稿された順" },
+  { key: "top", label: "トップ", icon: "trending-up", desc: "高評価が多い順" },
+];
+const currentSort = sorts.find((s) => s.key === sort) ?? sorts[0];
 ---
 
 <Base title="ホーム — senshin" wide active="home">
@@ -93,7 +97,7 @@ const sorts: Array<[string, string]> = [["hot", "人気"], ["new", "新着"], ["
         <GuestCard />
       )}
 
-      <Panel title={user ? "興味のあるサブレ" : "人気のサブレ"}>
+      <Panel title={user ? "興味のあるグループ" : "人気のグループ"}>
         <Fragment slot="action">
           <IconButton icon="more" label="もっと見る" size={18} />
         </Fragment>
@@ -112,15 +116,32 @@ const sorts: Array<[string, string]> = [["hot", "人気"], ["new", "新着"], ["
 
     {/* ================= 中央カラム ================= */}
     <section class="home-col">
-      <Panel>
-        <StoryRail client:visible items={storyAuthors} />
-      </Panel>
+      <StoryRail client:visible items={storyAuthors} />
 
-      <div class="tabs">
-        {sorts.map(([key, label]) => (
-          <a href={`/?sort=${key}`} class={sort === key ? "active" : ""}>{label}</a>
-        ))}
-      </div>
+      <details class="sortmenu">
+        <summary class="sortmenu__trigger" aria-label="並び替え">
+          <Icon name={currentSort.icon} size={17} />
+          <span class="sortmenu__current">{currentSort.label}</span>
+          <Icon name="chevron-down" size={16} class="sortmenu__caret" />
+        </summary>
+        <div class="sortmenu__pop" role="menu">
+          {sorts.map((s) => (
+            <a
+              href={`/?sort=${s.key}`}
+              role="menuitem"
+              class={`sortmenu__opt${s.key === sort ? " is-active" : ""}`}
+              aria-current={s.key === sort ? "true" : undefined}
+            >
+              <span class="sortmenu__icon"><Icon name={s.icon} size={18} /></span>
+              <span class="sortmenu__text">
+                <span class="sortmenu__label">{s.label}</span>
+                <span class="sortmenu__desc">{s.desc}</span>
+              </span>
+              {s.key === sort && <Icon name="check" size={16} class="sortmenu__check" />}
+            </a>
+          ))}
+        </div>
+      </details>
 
       {posts.length === 0 ? (
         <div class="card">
@@ -132,7 +153,7 @@ const sorts: Array<[string, string]> = [["hot", "人気"], ["new", "新着"], ["
             {user ? (
               <>
                 <LinkButton href="/submit">投稿する</LinkButton>
-                <LinkButton href="/communities" variant="outline">サブレを作る</LinkButton>
+                <LinkButton href="/groups" variant="outline">グループを作る</LinkButton>
               </>
             ) : (
               <LinkButton href="/register">登録する</LinkButton>
@@ -142,7 +163,7 @@ const sorts: Array<[string, string]> = [["hot", "人気"], ["new", "新着"], ["
       ) : (
         posts.map((p, i) => (
           <Fragment>
-            <FeedPostCard post={p} loggedIn={!!user} viewer={viewer} />
+            <FeedPostCard post={p} loggedIn={!!user} viewer={viewer} showComposer={false} />
             {i === 1 && spotlight && <CommunitySpotlightCard community={spotlight} />}
           </Fragment>
         ))
@@ -156,8 +177,6 @@ const sorts: Array<[string, string]> = [["hot", "人気"], ["new", "新着"], ["
 
     {/* ================= 右カラム ================= */}
     <aside class="home-col home-col--right">
-      <CalendarWidget />
-
       <Panel title="急上昇" icon="flame">
         <Fragment slot="action">
           <a href="/?sort=top" class="link-btn">すべて</a>
@@ -173,9 +192,9 @@ const sorts: Array<[string, string]> = [["hot", "人気"], ["new", "新着"], ["
         />
       </Panel>
 
-      <Panel title={user ? "マイコミュニティ" : "サブレ"}>
+      <Panel title={user ? "マイコミュニティ" : "グループ"}>
         <Fragment slot="action">
-          <a href="/communities" aria-label="サブレ一覧" class="icon-btn"><Icon name="plus" size={18} /></a>
+          <a href="/groups" aria-label="グループ一覧" class="icon-btn"><Icon name="plus" size={18} /></a>
         </Fragment>
         <CommunityList items={topCommunities} />
       </Panel>

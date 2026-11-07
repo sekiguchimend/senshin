@@ -106,7 +106,7 @@ export async function getAllCommunities(db: DB) {
   return db.select().from(community).orderBy(desc(community.memberCount)).limit(100);
 }
 
-// ホーム左カラム用: 指定ユーザーの投稿/コメント/参加サブレ数（並列実行）
+// ホーム左カラム用: 指定ユーザーの投稿/コメント/参加グループ数（並列実行）
 export async function getUserStats(db: DB, userId: string) {
   const [pRows, cRows, mRows] = await Promise.all([
     db.select({ c: count() }).from(post).where(and(eq(post.authorId, userId), eq(post.isDeleted, false))),
@@ -133,7 +133,7 @@ export async function getUserRecentPosts(db: DB, userId: string, limit: number) 
     .limit(limit);
 }
 
-// ユーザーが参加中のサブレ（興味タグ用）
+// ユーザーが参加中のグループ（興味タグ用）
 export async function getUserCommunities(db: DB, userId: string, limit: number) {
   return db
     .select({ slug: community.slug, title: community.title })
@@ -171,7 +171,7 @@ export async function getActiveAuthors(
   return out;
 }
 
-// サブレのモデレーター（右サイドバー用）
+// グループのモデレーター（右サイドバー用）
 export async function getCommunityModerators(db: DB, communityId: string, limit = 12) {
   return db
     .select({ username: userTable.username, name: userTable.name, image: userTable.image })

@@ -15,7 +15,7 @@ interface Props {
   type?: string;
 }
 const { id, title, communitySlug, score, commentCount, createdAt, authorName = null, type } = Astro.props;
-const permalink = `/r/${communitySlug}/${id}`;
+const permalink = `/g/${communitySlug}/${id}`;
 const flair = type ? ({ text: "テキスト", link: "リンク", image: "画像" } as Record<string, string>)[type] : null;
 const fmt = (n: number) => (Math.abs(n) >= 1000 ? `${(n / 1000).toFixed(1)}k` : `${n}`);
 ---
@@ -28,7 +28,7 @@ const fmt = (n: number) => (Math.abs(n) >= 1000 ? `${(n / 1000).toFixed(1)}k` : 
     {flair && <span class="post-item__flair">{flair}</span>}
     <a class="post-item__title" href={permalink}>{title}</a>
     <div class="post-item__meta">
-      <a href={`/r/${communitySlug}`}>r/{communitySlug}</a>
+      <a href={`/g/${communitySlug}`}>g/{communitySlug}</a>
       {authorName && <> · <a href={`/u/${authorName}`}>{authorName}</a></>}
       · {timeAgo(createdAt)}
       · <a href={permalink} class="post-item__comments"><Icon name="comment" size={13} /> {fmt(commentCount)}</a>

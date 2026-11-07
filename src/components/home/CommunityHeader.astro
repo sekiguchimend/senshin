@@ -1,5 +1,5 @@
 ---
-// サブレ詳細ページのヘッダー。バナー + アバター + タイトル + メタ + 操作。
+// グループ詳細ページのヘッダー。バナー + アバター + タイトル + メタ + 操作。
 // 操作: 購読=JoinButton(アクション), 投稿=LinkButton(遷移/ログイン時のみ)。
 import Avatar from "../ui/Avatar.astro";
 import Badge from "../ui/Badge.astro";
@@ -24,7 +24,7 @@ const { slug, title, description, memberCount, joined, loggedIn } = Astro.props;
     <div class="community-header__body">
       <h1 class="community-header__title">{title}</h1>
       <div class="community-header__meta">
-        <span>r/{slug}</span>
+        <span>g/{slug}</span>
         <Badge dot>{memberCount.toLocaleString()} メンバー</Badge>
       </div>
     </div>

@@ -40,8 +40,8 @@ const posts = await attachVotes(db, rawFeed, user?.id ?? null);
 const joined = memRows.length > 0;
 const sorts: Array<[string, string]> = [["hot", "人気"], ["new", "新着"], ["top", "トップ"]];
 ---
-<Base title={`r/${cm.slug} — senshin`} active="communities" wide>
-  <Breadcrumb items={[{ label: "ホーム", href: "/" }, { label: "サブレ", href: "/communities" }, { label: `r/${cm.slug}` }]} />
+<Base title={`g/${cm.slug} — senshin`} active="communities" wide>
+  <Breadcrumb items={[{ label: "ホーム", href: "/" }, { label: "グループ", href: "/groups" }, { label: `g/${cm.slug}` }]} />
 
   <CommunityHeader
     slug={cm.slug}
@@ -56,7 +56,7 @@ const sorts: Array<[string, string]> = [["hot", "人気"], ["new", "新着"], ["
     <section class="board-main">
       <div class="tabs">
         {sorts.map(([key, label]) => (
-          <a href={`/r/${cm.slug}?sort=${key}`} class={sort === key ? "active" : ""}>{label}</a>
+          <a href={`/g/${cm.slug}?sort=${key}`} class={sort === key ? "active" : ""}>{label}</a>
         ))}
       </div>
 
@@ -65,7 +65,7 @@ const sorts: Array<[string, string]> = [["hot", "人気"], ["new", "新着"], ["
           <EmptyState
             illustration="empty"
             title="まだ投稿がありません"
-            message={user ? "このサブレで最初の投稿をしてみましょう。" : ""}
+            message={user ? "このグループで最初の投稿をしてみましょう。" : ""}
           >
             {user && <LinkButton href={`/submit?r=${cm.slug}`}>投稿する</LinkButton>}
           </EmptyState>
@@ -79,8 +79,8 @@ const sorts: Array<[string, string]> = [["hot", "人気"], ["new", "新着"], ["
       )}
 
       <div class="pager">
-        {page > 1 && <a class="btn btn--outline btn--sm" href={`/r/${cm.slug}?sort=${sort}&page=${page - 1}`}>← 前</a>}
-        {posts.length === limit && <a class="btn btn--outline btn--sm" href={`/r/${cm.slug}?sort=${sort}&page=${page + 1}`}>次 →</a>}
+        {page > 1 && <a class="btn btn--outline btn--sm" href={`/g/${cm.slug}?sort=${sort}&page=${page - 1}`}>← 前</a>}
+        {posts.length === limit && <a class="btn btn--outline btn--sm" href={`/g/${cm.slug}?sort=${sort}&page=${page + 1}`}>次 →</a>}
       </div>
     </section>
 

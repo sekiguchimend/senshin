@@ -18,7 +18,7 @@ export default function CommunityForm() {
     });
     setBusy(false);
     if (ok) {
-      window.location.href = `/r/${data.community.slug}`;
+      window.location.href = `/g/${data.community.slug}`;
     } else {
       setError(data?.error ?? "作成に失敗しました");
     }
@@ -26,7 +26,7 @@ export default function CommunityForm() {
 
   return (
     <form class="stack" onSubmit={submit}>
-      <label>slug (URL: /r/...)</label>
+      <label>slug (URL: /g/...)</label>
       <input
         value={slug}
         onInput={(e) => setSlug((e.target as HTMLInputElement).value.toLowerCase())}
@@ -46,7 +46,7 @@ export default function CommunityForm() {
       {error && <span class="error">{error}</span>}
       <div>
         <button class="btn" type="submit" disabled={busy}>
-          {busy ? "作成中..." : "サブレを作成"}
+          {busy ? "作成中..." : "グループを作成"}
         </button>
       </div>
     </form>

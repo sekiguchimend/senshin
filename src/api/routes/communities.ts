@@ -8,7 +8,7 @@ import { genId } from "../../lib/utils";
 
 const app = new Hono<AppEnv>();
 
-// サブレ一覧
+// グループ一覧
 app.get("/", async (c) => {
   const db = c.get("db");
   const rows = await db
@@ -19,7 +19,7 @@ app.get("/", async (c) => {
   return c.json({ communities: rows });
 });
 
-// サブレ作成
+// グループ作成
 app.post("/", requireAuth, async (c) => {
   const db = c.get("db");
   const user = c.get("user")!;
@@ -61,12 +61,12 @@ app.post("/", requireAuth, async (c) => {
   return c.json({ community: created[0] }, 201);
 });
 
-// サブレ詳細
+// グループ詳細
 app.get("/:slug", async (c) => {
   const db = c.get("db");
   const slug = c.req.param("slug");
   const rows = await db.select().from(community).where(eq(community.slug, slug)).limit(1);
-  if (!rows.length) return c.json({ error: "サブレが見つかりません" }, 404);
+  if (!rows.length) return c.json({ error: "グループが見つかりません" }, 404);
 
   const cm = rows[0];
   // 現在ユーザーの購読状態
@@ -89,7 +89,7 @@ app.post("/:slug/join", requireAuth, async (c) => {
   const user = c.get("user")!;
   const slug = c.req.param("slug");
   const rows = await db.select().from(community).where(eq(community.slug, slug)).limit(1);
-  if (!rows.length) return c.json({ error: "サブレが見つかりません" }, 404);
+  if (!rows.length) return c.json({ error: "グループが見つかりません" }, 404);
   const cm = rows[0];
 
   const existing = await db
@@ -119,7 +119,7 @@ app.post("/:slug/leave", requireAuth, async (c) => {
   const user = c.get("user")!;
   const slug = c.req.param("slug");
   const rows = await db.select().from(community).where(eq(community.slug, slug)).limit(1);
-  if (!rows.length) return c.json({ error: "サブレが見つかりません" }, 404);
+  if (!rows.length) return c.json({ error: "グループが見つかりません" }, 404);
   const cm = rows[0];
 
   const existing = await db

@@ -1,0 +1,63 @@
+---
+// 認証ページ左パネル用のオリジナル・フラットイラスト（ヘッドホン+ノートPCの人物）。
+// 画風は undraw 風のモノライン＋グレー面＋単色アクセント。アクセント = テーマカラー。
+// 実物の undraw SVG を使う場合は public/illustrations/ に置き src 指定で差し替え可。
+interface Props { size?: number; src?: string | null; alt?: string }
+const { size = 300, src = null, alt = "" } = Astro.props;
+const INK = "#1a1a1a";        // 主線
+const G1 = "#eef0f2", G2 = "#e3e6ea", G3 = "#d4d8de";  // グレー面
+const ACCENT = "var(--ink)";  // テーマカラー（青）
+---
+{src ? (
+  <img src={src} alt={alt} width={size} class="authart" loading="lazy" />
+) : (
+  <svg class="authart" width={size} viewBox="0 0 260 220" role="img" aria-label={alt} fill="none">
+    <!-- 影 -->
+    <ellipse cx="130" cy="196" rx="92" ry="12" fill={G2} />
+
+    <!-- サウンド記号（アクセント） -->
+    <path d="M196 58c7 5 7 17 0 22" stroke={ACCENT} stroke-width="4" stroke-linecap="round" />
+    <path d="M206 48c13 10 13 32 0 42" stroke={ACCENT} stroke-width="4" stroke-linecap="round" opacity="0.5" />
+
+    <!-- 椅子/クッション -->
+    <path d="M70 196c0-26 26-40 60-40s60 14 60 40Z" fill={G1} stroke={INK} stroke-width="3" stroke-linejoin="round" />
+
+    <!-- 体 -->
+    <path d="M96 170c0-20 16-34 34-34s34 14 34 34v6H96v-6Z" fill="#fff" stroke={INK} stroke-width="3" stroke-linejoin="round" />
+    <!-- 襟 -->
+    <path d="M116 142c4 8 24 8 28 0" stroke={INK} stroke-width="3" stroke-linecap="round" />
+
+    <!-- 腕（手を振る） -->
+    <path d="M100 168c-14-4-26-14-30-30" stroke={INK} stroke-width="3" stroke-linecap="round" />
+    <circle cx="66" cy="132" r="7" fill="#fff" stroke={INK} stroke-width="3" />
+
+    <!-- 首 -->
+    <path d="M124 128h12v10h-12z" fill="#fff" stroke={INK} stroke-width="3" stroke-linejoin="round" />
+
+    <!-- 頭 -->
+    <circle cx="130" cy="108" r="24" fill="#fff" stroke={INK} stroke-width="3" />
+    <!-- 髪 -->
+    <path d="M107 104c-2-20 14-30 23-30s25 10 23 30c-6-8-14-11-23-11s-17 3-23 11Z" fill={INK} />
+    <!-- メガネ -->
+    <circle cx="122" cy="110" r="5.5" fill="none" stroke={INK} stroke-width="2.5" />
+    <circle cx="140" cy="110" r="5.5" fill="none" stroke={INK} stroke-width="2.5" />
+    <path d="M127.5 110h7" stroke={INK} stroke-width="2.5" />
+    <!-- 口 -->
+    <path d="M124 120c4 4 8 4 12 0" stroke={INK} stroke-width="2.5" stroke-linecap="round" />
+
+    <!-- ヘッドホン（アクセント） -->
+    <path d="M104 110a26 26 0 0 1 52 0" fill="none" stroke={ACCENT} stroke-width="5" stroke-linecap="round" />
+    <rect x="99" y="106" width="12" height="20" rx="4" fill={ACCENT} />
+    <rect x="149" y="106" width="12" height="20" rx="4" fill={ACCENT} />
+
+    <!-- ノートPC -->
+    <path d="M80 194l10-34h80l10 34Z" fill={G3} stroke={INK} stroke-width="3" stroke-linejoin="round" />
+    <rect x="92" y="150" width="76" height="46" rx="4" fill={G1} stroke={INK} stroke-width="3" />
+    <rect x="100" y="158" width="60" height="30" rx="2" fill={ACCENT} opacity="0.9" />
+    <circle cx="130" cy="193" r="3" fill={INK} />
+  </svg>
+)}
+
+<style>
+  .authart { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+</style>

@@ -15,6 +15,13 @@
       "when": 1792324690464,
       "tag": "0001_conscious_midnight",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1792910155990,
+      "tag": "0002_common_manta",
+      "breakpoints": true
     }
   ]
 }

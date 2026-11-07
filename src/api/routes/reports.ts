@@ -37,12 +37,12 @@ app.post("/", requireAuth, async (c) => {
   return c.json({ ok: true }, 201);
 });
 
-// 通報一覧（モデレーター向け。自分がモデレーターを務めるサブレの通報のみ返す簡易版）
+// 通報一覧（モデレーター向け。自分がモデレーターを務めるグループの通報のみ返す簡易版）
 app.get("/", requireAuth, async (c) => {
   const db = c.get("db");
   const u = c.get("user")!;
 
-  // ユーザーがモデレーターのサブレ一覧
+  // ユーザーがモデレーターのグループ一覧
   const modCommunities = await db
     .select({ communityId: communityMember.communityId })
     .from(communityMember)
@@ -53,7 +53,7 @@ app.get("/", requireAuth, async (c) => {
   }
   const modSet = new Set(modCommunities.map((m) => m.communityId));
 
-  // open な通報を取得し、対象がモデレーター管轄サブレのものに絞る
+  // open な通報を取得し、対象がモデレーター管轄グループのものに絞る
   const rows = await db
     .select()
     .from(report)

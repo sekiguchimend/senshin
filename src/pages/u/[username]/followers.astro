@@ -1,0 +1,48 @@
+---
+import Base from "../../../layouts/Base.astro";
+import { eq, desc } from "drizzle-orm";
+import { user as userTable, follow } from "../../../db/schema";
+import { dbFromLocals } from "../../../lib/queries";
+import Breadcrumb from "../../../components/ui/Breadcrumb.astro";
+import Avatar from "../../../components/ui/Avatar.astro";
+import EmptyState from "../../../components/ui/EmptyState.astro";
+export const prerender = false;
+
+const db = dbFromLocals(Astro.locals);
+const { username } = Astro.params;
+const rows = await db.select({ id: userTable.id, username: userTable.username }).from(userTable).where(eq(userTable.username, username!)).limit(1);
+if (!rows.length) return Astro.rewrite("/404");
+const target = rows[0];
+
+const users = await db
+  .select({ username: userTable.username, name: userTable.name, image: userTable.image, bio: userTable.bio })
+  .from(follow)
+  .innerJoin(userTable, eq(follow.followerId, userTable.id))
+  .where(eq(follow.followingId, target.id))
+  .orderBy(desc(follow.createdAt))
+  .limit(100);
+---
+<Base title={`@${target.username} のフォロワー`}>
+  <div class="userlist-page">
+    <Breadcrumb items={[{ label: "ホーム", href: "/" }, { label: `@${target.username}`, href: `/u/${target.username}` }, { label: "フォロワー" }]} />
+    <h1 class="userlist-title">フォロワー</h1>
+    {users.length === 0 ? (
+      <div class="card"><EmptyState illustration="empty" title="まだフォロワーがいません" compact /></div>
+    ) : (
+      <ul class="userlist card">
+        {users.map((u) => (
+          <li>
+            <a class="userlist__item" href={`/u/${u.username}`}>
+              <Avatar src={u.image} name={u.name ?? u.username} size={44} />
+              <div class="userlist__main">
+                <span class="userlist__name">{u.name ?? u.username}</span>
+                <span class="userlist__handle">@{u.username}</span>
+                {u.bio && <span class="userlist__bio">{u.bio}</span>}
+              </div>
+            </a>
+          </li>
+        ))}
+      </ul>
+    )}
+  </div>
+</Base>

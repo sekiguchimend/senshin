@@ -1,7 +1,7 @@
 ---
 import Base from "../../layouts/Base.astro";
-import { and, eq, desc } from "drizzle-orm";
-import { user as userTable, post, comment, community } from "../../db/schema";
+import { and, eq, desc, or, sql } from "drizzle-orm";
+import { user as userTable, post, comment, community, follow, block } from "../../db/schema";
 import { dbFromLocals, getUserStats } from "../../lib/queries";
 import Breadcrumb from "../../components/ui/Breadcrumb.astro";
 import ProfileHeader from "../../components/home/ProfileHeader.astro";
@@ -53,6 +53,34 @@ const comments = await db
   .limit(25);
 
 const isSelf = viewer?.id === u.id;
+
+// 関係状態（ログイン済み・他人のプロフィールのときのみ）
+let relation: { isFollowing: boolean; isBlocking: boolean; canMessage: boolean } | null = null;
+if (viewer && !isSelf) {
+  const [followingRows, blockRows] = await Promise.all([
+    db
+      .select({ id: follow.id })
+      .from(follow)
+      .where(and(eq(follow.followerId, viewer.id), eq(follow.followingId, u.id)))
+      .limit(1),
+    db
+      .select({ blockerId: block.blockerId })
+      .from(block)
+      .where(
+        or(
+          and(eq(block.blockerId, viewer.id), eq(block.blockedId, u.id)),
+          and(eq(block.blockerId, u.id), eq(block.blockedId, viewer.id)),
+        ),
+      ),
+  ]);
+  const isBlocking = blockRows.some((r) => r.blockerId === viewer.id);
+  const isBlockedBy = blockRows.some((r) => r.blockerId === u.id);
+  relation = {
+    isFollowing: followingRows.length > 0,
+    isBlocking,
+    canMessage: !isBlocking && !isBlockedBy,
+  };
+}
 ---
 <Base title={`${u.username} — senshin`}>
   <div class="profile-page">
@@ -65,7 +93,11 @@ const isSelf = viewer?.id === u.id;
       image={u.image}
       createdAt={u.createdAt}
       stats={stats}
+      followerCount={u.followerCount}
+      followingCount={u.followingCount}
       isSelf={isSelf}
+      viewerLoggedIn={!!viewer}
+      relation={relation}
     />
 
     <section class="profile-section">
@@ -104,7 +136,7 @@ const isSelf = viewer?.id === u.id;
               body={c.body}
               score={c.score}
               createdAt={c.createdAt}
-              permalink={`/r/${c.communitySlug}/${c.postId}#comments`}
+              permalink={`/g/${c.communitySlug}/${c.postId}#comments`}
             />
           ))}
         </div>

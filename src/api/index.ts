@@ -9,6 +9,7 @@ import upload from "./routes/upload";
 import reports from "./routes/reports";
 import users from "./routes/users";
 import search from "./routes/search";
+import messages from "./routes/messages";
 
 // すべての API は /api 配下。Astro の catch-all エンドポイントから呼ばれる。
 const app = new Hono<AppEnv>().basePath("/api");
@@ -50,6 +51,7 @@ app.route("/upload", upload);
 app.route("/reports", reports);
 app.route("/users", users);
 app.route("/search", search);
+app.route("/messages", messages);
 
 // ───────── R2 メディア配信（公開URL未設定時のフォールバック）─────────
 app.get("/media/:key{.+}", async (c) => {

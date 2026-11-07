@@ -24,16 +24,16 @@ if (user && communities.length) {
   joinedSet = new Set(mem.map((m) => m.communityId));
 }
 ---
-<Base title="サブレ一覧 — senshin" active="communities">
+<Base title="グループ一覧 — senshin" active="communities">
   <div class="communities-page">
     <div class="communities-bar">
-      <Breadcrumb items={[{ label: "ホーム", href: "/" }, { label: "サブレ" }]} />
-      {user && <a href="#create" class="btn btn--primary btn--sm">サブレを作成</a>}
+      <Breadcrumb items={[{ label: "ホーム", href: "/" }, { label: "グループ" }]} />
+      {user && <a href="#create" class="btn btn--primary btn--sm">グループを作成</a>}
     </div>
 
     {user && (
       <details class="card create-panel" id="create">
-        <summary>新しいサブレを作成</summary>
+        <summary>新しいグループを作成</summary>
         <div style="margin-top:14px">
           <CommunityForm client:load />
         </div>
@@ -44,11 +44,11 @@ if (user && communities.length) {
       <div class="card">
         <EmptyState
           illustration="empty"
-          title="まだサブレがありません"
-          message={user ? "最初のサブレを作って話題を始めましょう。" : "サブレの作成にはログインが必要です。"}
+          title="まだグループがありません"
+          message={user ? "最初のグループを作って話題を始めましょう。" : "グループの作成にはログインが必要です。"}
         >
           {user ? (
-            <a href="#create" class="btn btn--primary">サブレを作成</a>
+            <a href="#create" class="btn btn--primary">グループを作成</a>
           ) : (
             <LinkButton href="/login">ログイン</LinkButton>
           )}

@@ -1,5 +1,5 @@
 ---
-// サブレ一覧の 1 枚。アバター + タイトル(遷移) + メタ + 説明 + 操作。
+// グループ一覧の 1 枚。アバター + タイトル(遷移) + メタ + 説明 + 操作。
 // 操作: 購読=JoinButton(アクション), 見る=LinkButton(遷移)。役割を分けている。
 import Avatar from "../ui/Avatar.astro";
 import Badge from "../ui/Badge.astro";
@@ -16,17 +16,17 @@ interface Props {
 const { slug, title, description, memberCount, joined, loggedIn } = Astro.props;
 ---
 <article class="card community-card">
-  <Avatar src={null} name={title} size={52} square href={`/r/${slug}`} />
+  <Avatar src={null} name={title} size={52} square href={`/g/${slug}`} />
   <div class="community-card__body">
-    <h3 class="community-card__title"><a href={`/r/${slug}`}>{title}</a></h3>
+    <h3 class="community-card__title"><a href={`/g/${slug}`}>{title}</a></h3>
     <div class="community-card__meta">
-      <span>r/{slug}</span>
+      <span>g/{slug}</span>
       <Badge dot>{memberCount.toLocaleString()} メンバー</Badge>
     </div>
     {description && <p class="muted community-card__desc">{description}</p>}
     <div class="community-card__actions">
       <JoinButton client:visible slug={slug} initialJoined={joined} loggedIn={loggedIn} />
-      <LinkButton href={`/r/${slug}`} variant="outline" size="sm">見る</LinkButton>
+      <LinkButton href={`/g/${slug}`} variant="outline" size="sm">見る</LinkButton>
     </div>
   </div>
 
@@ -34,7 +34,7 @@ const { slug, title, description, memberCount, joined, loggedIn } = Astro.props;
     .community-card { display: flex; gap: 14px; align-items: flex-start; }
     .community-card__body { flex: 1; min-width: 0; }
     .community-card__title { margin: 0; font-size: 1.05rem; font-weight: 700; }
-    .community-card__title a { color: var(--ink); }
+    .community-card__title a { color: var(--text); }
     .community-card__meta { display: flex; align-items: center; gap: 10px; margin-top: 4px; color: var(--ink-3); font-size: 0.82rem; }
     .community-card__desc { margin: 8px 0 0; }
     .community-card__actions { display: flex; gap: 8px; margin-top: 14px; }

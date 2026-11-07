@@ -15,7 +15,7 @@ import commentsRouter from "./comments";
 
 const app = new Hono<AppEnv>();
 
-// 投稿フィード（全体 or サブレ別、sort: hot/new/top、ページネーション）
+// 投稿フィード（全体 or グループ別、sort: hot/new/top、ページネーション）
 app.get("/", async (c) => {
   const db = c.get("db");
   const parsed = feedQuerySchema.safeParse(c.req.query());
@@ -23,7 +23,7 @@ app.get("/", async (c) => {
   const { sort, community: communitySlug, page, limit } = parsed.data;
   const offset = (page - 1) * limit;
 
-  // サブレ絞り込み
+  // グループ絞り込み
   let communityId: string | null = null;
   if (communitySlug) {
     const cm = await db
@@ -78,7 +78,7 @@ app.post("/", requireAuth, async (c) => {
     .from(community)
     .where(eq(community.slug, d.communitySlug))
     .limit(1);
-  if (!cm.length) return c.json({ error: "サブレが見つかりません" }, 404);
+  if (!cm.length) return c.json({ error: "グループが見つかりません" }, 404);
 
   const id = genId("post");
   await db.insert(post).values({

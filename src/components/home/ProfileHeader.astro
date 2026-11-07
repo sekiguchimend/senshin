@@ -1,9 +1,10 @@
 ---
 // プロフィールページのヘッダー。カバー + アバター + 名前 + @ + bio + スタッツ。
-// 自分のプロフィールのときだけ「投稿する」(遷移) を表示。
+// 自分: 「投稿する」。他人（ログイン時）: フォロー/メッセージ/ブロック操作。
 import Avatar from "../ui/Avatar.astro";
 import Stat from "../ui/Stat.astro";
 import LinkButton from "../ui/LinkButton.astro";
+import ProfileActions from "../ProfileActions.tsx";
 import { timeAgo } from "../../lib/utils";
 interface Props {
   username: string;
@@ -12,9 +13,25 @@ interface Props {
   image?: string | null;
   createdAt: Date;
   stats: { posts: number; comments: number; communities: number };
+  followerCount?: number;
+  followingCount?: number;
   isSelf?: boolean;
+  viewerLoggedIn?: boolean;
+  relation?: { isFollowing: boolean; isBlocking: boolean; canMessage: boolean } | null;
 }
-const { username, name, bio, image, createdAt, stats, isSelf = false } = Astro.props;
+const {
+  username,
+  name,
+  bio,
+  image,
+  createdAt,
+  stats,
+  followerCount = 0,
+  followingCount = 0,
+  isSelf = false,
+  viewerLoggedIn = false,
+  relation = null,
+} = Astro.props;
 const fmt = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : `${n}`);
 ---
 <article class="card profile-header" style="padding:0">
@@ -26,19 +43,34 @@ const fmt = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1
         <h1 class="profile-header__name">{name ?? username}</h1>
         <div class="profile-header__handle">@{username} · 登録 {timeAgo(createdAt)}</div>
       </div>
-      {isSelf && (
-        <div class="profile-header__cta">
+      <div class="profile-header__cta">
+        {isSelf ? (
           <LinkButton href="/submit" size="sm">投稿する</LinkButton>
-        </div>
-      )}
+        ) : viewerLoggedIn && relation ? (
+          <ProfileActions
+            client:load
+            username={username}
+            initialFollowing={relation.isFollowing}
+            initialBlocking={relation.isBlocking}
+            canMessage={relation.canMessage}
+          />
+        ) : !viewerLoggedIn ? (
+          <LinkButton href="/login" variant="outline" size="sm">フォロー</LinkButton>
+        ) : null}
+      </div>
     </div>
 
     {bio && <p class="profile-header__bio">{bio}</p>}
 
     <div class="stats-row profile-header__stats">
+      <a class="profile-header__stat" href={`/u/${username}/followers`}>
+        <Stat value={fmt(followerCount)} label="フォロワー" />
+      </a>
+      <a class="profile-header__stat" href={`/u/${username}/following`}>
+        <Stat value={fmt(followingCount)} label="フォロー中" />
+      </a>
       <Stat value={fmt(stats.posts)} label="投稿" />
       <Stat value={fmt(stats.comments)} label="コメント" />
-      <Stat value={fmt(stats.communities)} label="サブレ" />
     </div>
   </div>
 
@@ -50,7 +82,9 @@ const fmt = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1
     .profile-header__handle { color: var(--ink-3); font-size: 0.85rem; margin-top: 2px; }
     .profile-header__cta { padding-bottom: 6px; }
     .profile-header__bio { margin: 14px 0 0; color: var(--ink-2); }
-    .profile-header__stats { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line-2); max-width: 360px; }
+    .profile-header__stats { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line-2); max-width: 420px; }
+    .profile-header__stat { display: block; border-radius: var(--r-sm); }
+    .profile-header__stat:hover { background: var(--hover); text-decoration: none; }
     @media (max-width: 560px) {
       .profile-header__top { flex-direction: column; align-items: flex-start; gap: 10px; }
     }

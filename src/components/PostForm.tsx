@@ -50,7 +50,7 @@ export default function PostForm({ communities, defaultSlug }: Props) {
     });
     setBusy(false);
     if (ok && data?.post) {
-      window.location.href = `/r/${data.post.communitySlug}/${data.post.id}`;
+      window.location.href = `/g/${data.post.communitySlug}/${data.post.id}`;
     } else {
       setError(data?.error ?? "投稿に失敗しました");
     }
@@ -58,10 +58,10 @@ export default function PostForm({ communities, defaultSlug }: Props) {
 
   return (
     <form class="stack" onSubmit={submit}>
-      <label>サブレ</label>
+      <label>グループ</label>
       <select value={communitySlug} onChange={(e) => setCommunitySlug((e.target as HTMLSelectElement).value)}>
         {communities.map((c) => (
-          <option value={c.slug}>r/{c.slug} — {c.title}</option>
+          <option value={c.slug}>g/{c.slug} — {c.title}</option>
         ))}
       </select>
 

@@ -22,7 +22,7 @@ interface Props {
 }
 const { post, loggedIn, detail = false } = Astro.props;
 const env = (Astro.locals as any).runtime.env;
-const permalink = `/r/${post.communitySlug}/${post.id}`;
+const permalink = `/g/${post.communitySlug}/${post.id}`;
 const mediaUrl = post.imageKey
   ? (env.PUBLIC_R2_PUBLIC_URL ? `${env.PUBLIC_R2_PUBLIC_URL}/${post.imageKey}` : `/api/media/${post.imageKey}`)
   : null;
@@ -41,7 +41,7 @@ const bodyHtml = detail && post.type === "text" && post.body ? renderMarkdown(po
     />
     <div style="flex:1;min-width:0">
       <div class="post-meta">
-        <a href={`/r/${post.communitySlug}`}>r/{post.communitySlug}</a> ·{" "}
+        <a href={`/g/${post.communitySlug}`}>g/{post.communitySlug}</a> ·{" "}
         <a href={`/u/${post.authorName}`}>{post.authorName}</a> · {timeAgo(post.createdAt)}
       </div>
       <h2 class="post-title">

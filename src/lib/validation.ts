@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// サブレ slug: 英数字・アンダースコア・ハイフン、3〜30文字
+// グループ slug: 英数字・アンダースコア・ハイフン、3〜30文字
 export const slugSchema = z
   .string()
   .min(3)
@@ -74,6 +74,11 @@ export const reportSchema = z.object({
   targetType: z.enum(["post", "comment"]),
   targetId: z.string().min(1),
   reason: z.string().min(1).max(500),
+});
+
+// ダイレクトメッセージ
+export const sendMessageSchema = z.object({
+  body: z.string().min(1).max(4000),
 });
 
 export const feedQuerySchema = z.object({

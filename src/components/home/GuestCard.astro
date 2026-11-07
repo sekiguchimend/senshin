@@ -1,12 +1,65 @@
 ---
-// 未ログイン時の左カラムカード。登録/ログインへ誘導。
+// 未ログイン時の左カラムカード。登録/ログインへ誘導するプロモ枠。
+// ブランド色の淡いグラデ背景で「広告/プロモ」らしい装飾。CTAは小さめの中央ボタン。
 import LinkButton from "../ui/LinkButton.astro";
+const INK = "#1a1a1a";
+const G1 = "#eef0f2", G2 = "#dfe3e8";
+const ACCENT = "var(--ink)";
 ---
-<article class="card">
-  <h2 style="margin:0 0 6px;font-size:1.05rem">senshin へようこそ</h2>
-  <p class="muted" style="margin:0 0 14px">サブレに参加して投稿・コメント・投票しよう。</p>
-  <div style="display:flex;flex-direction:column;gap:8px">
-    <LinkButton href="/register" block>新規登録</LinkButton>
-    <LinkButton href="/login" variant="outline" block>ログイン</LinkButton>
+<article class="card guestcard">
+  <div class="guestcard__art">
+    <svg viewBox="0 0 200 150" width="132" role="img" aria-label="グループで会話する人々" fill="none">
+      <circle cx="100" cy="68" r="60" fill={ACCENT} opacity="0.10" />
+      <path d="M44 44h66a12 12 0 0 1 12 12v24a12 12 0 0 1-12 12H66l-16 14v-14h-6a12 12 0 0 1-12-12V56a12 12 0 0 1 12-12Z"
+            fill={G1} stroke={INK} stroke-width="3" stroke-linejoin="round" />
+      <rect x="52" y="58" width="48" height="6" rx="3" fill={G2} />
+      <rect x="52" y="72" width="34" height="6" rx="3" fill={G2} />
+      <path d="M92 70h66a12 12 0 0 1 12 12v26a12 12 0 0 1-12 12h-8l-14 13v-13h-44a12 12 0 0 1-12-12V82a12 12 0 0 1 12-12Z"
+            fill="#fff" stroke={INK} stroke-width="3" stroke-linejoin="round" />
+      <path d="M118 108l10-12 10 12" stroke={ACCENT} stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M128 96v16" stroke={ACCENT} stroke-width="4" stroke-linecap="round" />
+      <circle cx="70" cy="128" r="13" fill="#fff" stroke={INK} stroke-width="3" />
+      <circle cx="70" cy="123" r="4.5" fill={INK} />
+      <path d="M62 132c2-5 14-5 16 0" stroke={INK} stroke-width="3" stroke-linecap="round" />
+      <circle cx="98" cy="131" r="13" fill={ACCENT} stroke={INK} stroke-width="3" />
+      <circle cx="98" cy="126" r="4.5" fill="#fff" />
+      <path d="M90 135c2-5 14-5 16 0" stroke="#fff" stroke-width="3" stroke-linecap="round" />
+      <circle cx="126" cy="128" r="13" fill="#fff" stroke={INK} stroke-width="3" />
+      <circle cx="126" cy="123" r="4.5" fill={INK} />
+      <path d="M118 132c2-5 14-5 16 0" stroke={INK} stroke-width="3" stroke-linecap="round" />
+    </svg>
   </div>
+
+  <h2 class="guestcard__title">senshin へようこそ</h2>
+  <p class="guestcard__sub">グループに参加して、<br />投稿・コメント・投票しよう。</p>
+
+  <LinkButton href="/register" class="guestcard__cta">無料ではじめる</LinkButton>
+
+  <p class="guestcard__login">
+    アカウントをお持ちですか？ <a href="/login">ログイン</a>
+  </p>
+
+  <style>
+    .guestcard {
+      text-align: center; position: relative; overflow: hidden;
+      padding: 26px 20px 22px;
+      background: rgba(88, 101, 242, 0.05);
+      border: none;
+      border-radius: var(--r-lg);
+      box-shadow: none;
+    }
+    .guestcard__art { display: grid; place-items: center; margin: 0 0 14px; }
+    .guestcard__art svg { display: block; max-width: 100%; height: auto; }
+    .guestcard__title { margin: 0; font-size: 1.08rem; font-weight: 800; letter-spacing: -0.02em; }
+    .guestcard__sub {
+      margin: 8px 0 18px;
+      color: var(--text-2); font-size: 0.82rem; line-height: 1.65;
+    }
+    .guestcard :global(.guestcard__cta) {
+      height: 38px; padding: 0 30px; border-radius: var(--pill); font-size: 0.85rem;
+    }
+    .guestcard__login { margin: 14px 0 0; font-size: 0.78rem; color: var(--text-3); }
+    .guestcard__login a { color: var(--ink); font-weight: 700; }
+    .guestcard__login a:hover { text-decoration: underline; }
+  </style>
 </article>

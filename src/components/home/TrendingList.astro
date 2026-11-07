@@ -15,8 +15,8 @@ const { items } = Astro.props;
     <div class="titem">
       <span class="titem__rank">{i + 1}</span>
       <div class="titem__main">
-        <a class="titem__title" href={`/r/${it.communitySlug}/${it.id}`}>{it.title}</a>
-        <div class="titem__meta">r/{it.communitySlug} · {it.score} スコア · 💬 {it.commentCount}</div>
+        <a class="titem__title" href={`/g/${it.communitySlug}/${it.id}`}>{it.title}</a>
+        <div class="titem__meta">g/{it.communitySlug} · {it.score} スコア · 💬 {it.commentCount}</div>
       </div>
     </div>
   ))}

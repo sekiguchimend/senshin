@@ -17,7 +17,7 @@ if (!post || post.communitySlug !== slug) {
 ---
 <Base title={`${post.title} — r/${post.communitySlug}`}>
   <div class="postpage">
-    <Breadcrumb items={[{ label: "ホーム", href: "/" }, { label: `r/${post.communitySlug}`, href: `/r/${post.communitySlug}` }, { label: post.title }]} />
+    <Breadcrumb items={[{ label: "ホーム", href: "/" }, { label: `g/${post.communitySlug}`, href: `/g/${post.communitySlug}` }, { label: post.title }]} />
 
     <FeedPostCard post={post} loggedIn={!!user} detail={true} showComposer={false} />
 

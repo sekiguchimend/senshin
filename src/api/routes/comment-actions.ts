@@ -39,7 +39,7 @@ app.delete("/:id", requireAuth, async (c) => {
   if (!rows.length || rows[0].isDeleted) return c.json({ error: "コメントが見つかりません" }, 404);
 
   const cm = rows[0];
-  // モデレーター判定には投稿のサブレが必要
+  // モデレーター判定には投稿のグループが必要
   let allowed = cm.authorId === u.id;
   if (!allowed) {
     const p = await db

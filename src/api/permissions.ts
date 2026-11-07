@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import type { DB } from "../db";
 import { communityMember } from "../db/schema";
 
-// 指定ユーザーがそのサブレのモデレーターかどうか
+// 指定ユーザーがそのグループのモデレーターかどうか
 export async function isModerator(
   db: DB,
   communityId: string,
