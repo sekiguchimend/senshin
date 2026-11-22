@@ -9,6 +9,7 @@ import {
   getUserRecentPosts,
   getUserCommunities,
   getActiveAuthors,
+  getStoryAuthors,
 } from "../lib/queries";
 
 import Panel from "../components/ui/Panel.astro";
@@ -39,16 +40,33 @@ const page = Math.max(1, parseInt(url.searchParams.get("page") ?? "1", 10) || 1)
 const limit = 10;
 
 // 互いに独立な読み取りを並列実行（D1 ラウンドトリップの直列化を解消）。
-const [rawFeed, trendingRaw, communities, storyAuthors, stats, recent, myComm] =
+const [rawFeed, trendingRaw, communities, activeAuthors, storyAuthorList, stats, recent, myComm] =
   await Promise.all([
     getFeed(db, { sort, limit, offset: (page - 1) * limit }),
     getFeed(db, { sort: "top", limit: 5, offset: 0 }),
     getAllCommunities(db),
-    getActiveAuthors(db, 12),
+    getActiveAuthors(db, 14),
+    getStoryAuthors(db, 14, user?.id ?? null),
     user ? getUserStats(db, user.id) : Promise.resolve({ posts: 0, comments: 0, communities: 0 }),
     user ? getUserRecentPosts(db, user.id, 3) : Promise.resolve([] as any[]),
     user ? getUserCommunities(db, user.id, 8) : Promise.resolve([] as any[]),
   ]);
+
+// ストーリーレール: 固定投稿のあるユーザー（リング付き・ビューアー）を先に、
+// 残りをアクティブ投稿者（プロフィールへのリンク）で補完する。
+const storyUsernames = new Set(storyAuthorList.map((s) => s.username));
+const storyAuthors = [
+  ...storyAuthorList.map((s) => ({
+    username: s.username,
+    name: s.name,
+    image: s.image,
+    hasStory: true,
+    isSelf: s.isSelf,
+  })),
+  ...activeAuthors
+    .filter((a) => !storyUsernames.has(a.username))
+    .map((a) => ({ username: a.username, name: a.name, image: a.image, hasStory: false, isSelf: false })),
+].slice(0, 16);
 
 // 中央フィードの投票状態付与（rawFeed に依存するため後段）
 const posts = await attachVotes(db, rawFeed, user?.id ?? null);
@@ -81,7 +99,7 @@ const sorts: Array<{ key: string; label: string; icon: string; desc: string }> =
 const currentSort = sorts.find((s) => s.key === sort) ?? sorts[0];
 ---
 
-<Base title="ホーム — senshin" wide active="home">
+<Base title="ホーム — cluchii" wide active="home">
   <div class="home-grid">
     {/* ================= 左カラム ================= */}
     <aside class="home-col home-col--left">

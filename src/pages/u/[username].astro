@@ -1,13 +1,16 @@
 ---
 import Base from "../../layouts/Base.astro";
 import { and, eq, desc, or, sql } from "drizzle-orm";
-import { user as userTable, post, comment, community, follow, block } from "../../db/schema";
+import { user as userTable, post, comment, community, follow, block, storyItem } from "../../db/schema";
+import { asc } from "drizzle-orm";
 import { dbFromLocals, getUserStats } from "../../lib/queries";
 import Breadcrumb from "../../components/ui/Breadcrumb.astro";
 import ProfileHeader from "../../components/home/ProfileHeader.astro";
 import PostListItem from "../../components/home/PostListItem.astro";
 import CommentListItem from "../../components/home/CommentListItem.astro";
 import EmptyState from "../../components/ui/EmptyState.astro";
+import StoryManager from "../../components/StoryManager.tsx";
+import StoryRail from "../../components/home/StoryRail.tsx";
 export const prerender = false;
 
 const db = dbFromLocals(Astro.locals);
@@ -54,6 +57,18 @@ const comments = await db
 
 const isSelf = viewer?.id === u.id;
 
+// 固定投稿（ハイライト / ストーリー）
+const env = (Astro.locals as any).runtime?.env ?? {};
+const storyMediaUrl = (key: string | null) =>
+  key ? (env.PUBLIC_R2_PUBLIC_URL ? `${env.PUBLIC_R2_PUBLIC_URL}/${key}` : `/api/media/${key}`) : null;
+const storyRows = await db
+  .select({ id: storyItem.id, imageKey: storyItem.imageKey, caption: storyItem.caption })
+  .from(storyItem)
+  .where(eq(storyItem.userId, u.id))
+  .orderBy(asc(storyItem.position), desc(storyItem.createdAt))
+  .limit(20);
+const stories = storyRows.map((s) => ({ id: s.id, imageUrl: storyMediaUrl(s.imageKey), caption: s.caption }));
+
 // 関係状態（ログイン済み・他人のプロフィールのときのみ）
 let relation: { isFollowing: boolean; isBlocking: boolean; canMessage: boolean } | null = null;
 if (viewer && !isSelf) {
@@ -82,7 +97,7 @@ if (viewer && !isSelf) {
   };
 }
 ---
-<Base title={`${u.username} — senshin`}>
+<Base title={`${u.username} — cluchii`}>
   <div class="profile-page">
     <Breadcrumb items={[{ label: "ホーム", href: "/" }, { label: `@${u.username}` }]} />
 
@@ -98,16 +113,35 @@ if (viewer && !isSelf) {
       isSelf={isSelf}
       viewerLoggedIn={!!viewer}
       relation={relation}
+      email={isSelf ? u.email : null}
+      banner={u.bannerImage}
     />
+
+    {isSelf ? (
+      <section class="profile-section">
+        <div class="profile-label">固定投稿（ハイライト）</div>
+        <div class="card">
+          <StoryManager client:load initialItems={stories} selfName={u.name} selfImage={u.image} />
+        </div>
+      </section>
+    ) : stories.length > 0 ? (
+      <section class="profile-section">
+        <div class="profile-label">固定投稿（ハイライト）</div>
+        <div class="card">
+          <StoryRail
+            client:visible
+            items={[{ username: u.username, name: u.name, image: u.image, hasStory: true, isSelf: false }]}
+          />
+        </div>
+      </section>
+    ) : null}
 
     <section class="profile-section">
       <div class="profile-label">投稿</div>
       {posts.length === 0 ? (
-        <div class="card">
-          <EmptyState illustration="empty" title="まだ投稿がありません" compact />
-        </div>
+        <EmptyState illustration="empty" title="まだ投稿がありません" compact />
       ) : (
-        <div class="card">
+        <div class="profile-list">
           {posts.map((p) => (
             <PostListItem
               id={p.id}
@@ -126,11 +160,9 @@ if (viewer && !isSelf) {
     <section class="profile-section">
       <div class="profile-label">コメント</div>
       {comments.length === 0 ? (
-        <div class="card">
-          <EmptyState illustration="empty" title="まだコメントがありません" compact />
-        </div>
+        <EmptyState illustration="empty" title="まだコメントがありません" compact />
       ) : (
-        <div class="card">
+        <div class="profile-list">
           {comments.map((c) => (
             <CommentListItem
               body={c.body}

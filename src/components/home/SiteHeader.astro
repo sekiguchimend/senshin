@@ -10,12 +10,13 @@ interface Props {
   active?: "home" | "communities" | "search" | "submit" | null;
   user?: { username: string; name?: string; image?: string | null } | null;
   searchValue?: string;
+  heroHeader?: boolean;
 }
-const { active = null, user = null, searchValue = "" } = Astro.props;
+const { active = null, user = null, searchValue = "", heroHeader = false } = Astro.props;
 ---
-<header class="site-header">
-  <a href="/" class="site-logo" aria-label="senshin ホーム">
-    <img class="site-logo__img" src="/logo.png" alt="senshin" />
+<header class={`site-header ${heroHeader ? "site-header--hero" : ""}`}>
+  <a href="/" class="site-logo" aria-label="cluchii ホーム">
+    <img class="site-logo__img" src="/logo.png" alt="cluchii" />
   </a>
 
   <SearchBar value={searchValue} />

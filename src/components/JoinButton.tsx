@@ -1,4 +1,5 @@
 import { useState } from "preact/hooks";
+import { UserPlus, Check } from "lucide-preact";
 import { api } from "../lib/client";
 
 interface Props {
@@ -24,6 +25,7 @@ export default function JoinButton({ slug, initialJoined, loggedIn }: Props) {
   }
 
   // 参加中は outline（二次アクション）、未参加は primary。状態を見た目で区別。
+  // アイコンは Lucide（lucide-preact）に統一。参加=UserPlus / 参加中=Check。
   return (
     <button
       class={`btn btn--sm ${joined ? "btn--outline" : "btn--primary"}`}
@@ -31,7 +33,8 @@ export default function JoinButton({ slug, initialJoined, loggedIn }: Props) {
       disabled={busy}
       aria-pressed={joined}
     >
-      {joined ? "参加中 ✓" : "参加する"}
+      {joined ? <Check size={16} aria-hidden="true" /> : <UserPlus size={16} aria-hidden="true" />}
+      <span>{joined ? "参加中" : "参加する"}</span>
     </button>
   );
 }

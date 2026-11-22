@@ -15,7 +15,7 @@ if (!post || post.communitySlug !== slug) {
   return Astro.rewrite("/404");
 }
 ---
-<Base title={`${post.title} — r/${post.communitySlug}`}>
+<Base title={`${post.title} — r/${post.communitySlug}`} wide>
   <div class="postpage">
     <Breadcrumb items={[{ label: "ホーム", href: "/" }, { label: `g/${post.communitySlug}`, href: `/g/${post.communitySlug}` }, { label: post.title }]} />
 
@@ -33,6 +33,6 @@ if (!post || post.communitySlug !== slug) {
   </div>
 
   <style>
-    .postpage { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+    .postpage { max-width: 1000px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
   </style>
 </Base>

@@ -12,11 +12,12 @@ interface Props {
   memberCount: number;
   joined: boolean;
   loggedIn: boolean;
+  iconImage?: string | null;
 }
-const { slug, title, description, memberCount, joined, loggedIn } = Astro.props;
+const { slug, title, description, memberCount, joined, loggedIn, iconImage = null } = Astro.props;
 ---
 <article class="card community-card">
-  <Avatar src={null} name={title} size={52} square href={`/g/${slug}`} />
+  <Avatar src={iconImage} name={title} size={52} square href={`/g/${slug}`} />
   <div class="community-card__body">
     <h3 class="community-card__title"><a href={`/g/${slug}`}>{title}</a></h3>
     <div class="community-card__meta">

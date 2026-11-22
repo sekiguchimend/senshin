@@ -9,3 +9,10 @@ BETTER_AUTH_URL=http://localhost:4321
 
 # Cloudflare Turnstile シークレットキー（Bot対策、後で設定）
 TURNSTILE_SECRET_KEY=
+
+# 認証メールの送信（Resend）
+# Resend の API キー（https://resend.com/api-keys）
+RESEND_API_KEY=
+# 送信元アドレス（Resendで認証済みドメイン, 例: no-reply@example.com）
+# RESEND_API_KEY か MAIL_FROM が未設定ならローカルでは実送信せず認証リンクをログ出力する
+MAIL_FROM=

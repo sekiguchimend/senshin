@@ -5,8 +5,9 @@ interface Props {
   title?: string;
   wide?: boolean;
   active?: "home" | "communities" | "search" | "submit" | null;
+  heroHeader?: boolean;   // ヘッダーをヒーロー背景に馴染ませる（検索ランディング等）
 }
-const { title = "senshin — 掲示板", wide = false, active = null } = Astro.props;
+const { title = "cluchii — 掲示板", wide = false, active = null, heroHeader = false } = Astro.props;
 const user = Astro.locals.user;
 const headerUser = user
   ? { username: (user as any).username, name: (user as any).name, image: (user as any).image ?? null }
@@ -28,12 +29,12 @@ const headerUser = user
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <SiteHeader active={active} user={headerUser} searchValue="" />
+    <SiteHeader active={active} user={headerUser} searchValue="" heroHeader={heroHeader} />
     <main class={wide ? "container--wide" : "container"}>
       <slot />
     </main>
     <footer class="footer">
-      <p>senshin — Astro + Preact / Hono / Cloudflare D1 で作った Reddit 風掲示板</p>
+      <p>cluchii — 好きなことでつながる掲示板　·　© 2026 cluchii</p>
     </footer>
   </body>
 </html>

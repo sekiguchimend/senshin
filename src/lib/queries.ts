@@ -1,6 +1,6 @@
-import { eq, and, desc, inArray, count } from "drizzle-orm";
+import { eq, and, desc, inArray, count, sql } from "drizzle-orm";
 import { createDb, type DB } from "../db";
-import { post, community, user as userTable, vote, comment, communityMember } from "../db/schema";
+import { post, community, user as userTable, vote, comment, communityMember, storyItem, saved } from "../db/schema";
 import { hotScore } from "./utils";
 
 // SSR ページから使う読み取りクエリ。API と同じ D1 を直接参照する。
@@ -23,6 +23,7 @@ export interface FeedPost {
   authorName: string;
   communitySlug: string;
   communityTitle: string;
+  communityIcon: string | null;
   userVote: number;
 }
 
@@ -41,6 +42,7 @@ async function selectPosts(db: DB, where: any, order: any, limit: number, offset
       authorName: userTable.username,
       communitySlug: community.slug,
       communityTitle: community.title,
+      communityIcon: community.iconImage,
     })
     .from(post)
     .innerJoin(userTable, eq(post.authorId, userTable.id))
@@ -76,25 +78,24 @@ export async function attachVotes<T extends { id: string }>(
   db: DB,
   posts: T[],
   userId: string | null,
-): Promise<(T & { userVote: number })[]> {
+): Promise<(T & { userVote: number; userSaved: boolean })[]> {
   if (!userId || posts.length === 0) {
-    return posts.map((p) => ({ ...p, userVote: 0 }));
+    return posts.map((p) => ({ ...p, userVote: 0, userSaved: false }));
   }
-  const votes = await db
-    .select({ targetId: vote.targetId, value: vote.value })
-    .from(vote)
-    .where(
-      and(
-        eq(vote.userId, userId),
-        eq(vote.targetType, "post"),
-        inArray(
-          vote.targetId,
-          posts.map((p) => p.id),
-        ),
-      ),
-    );
+  const ids = posts.map((p) => p.id);
+  const [votes, saves] = await Promise.all([
+    db
+      .select({ targetId: vote.targetId, value: vote.value })
+      .from(vote)
+      .where(and(eq(vote.userId, userId), eq(vote.targetType, "post"), inArray(vote.targetId, ids))),
+    db
+      .select({ targetId: saved.targetId })
+      .from(saved)
+      .where(and(eq(saved.userId, userId), eq(saved.targetType, "post"), inArray(saved.targetId, ids))),
+  ]);
   const map = new Map(votes.map((v) => [v.targetId, v.value]));
-  return posts.map((p) => ({ ...p, userVote: map.get(p.id) ?? 0 }));
+  const savedSet = new Set(saves.map((s) => s.targetId));
+  return posts.map((p) => ({ ...p, userVote: map.get(p.id) ?? 0, userSaved: savedSet.has(p.id) }));
 }
 
 export async function getCommunityBySlug(db: DB, slug: string) {
@@ -168,6 +169,40 @@ export async function getActiveAuthors(
     out.push({ username: r.username, name: r.name, image: r.image });
     if (out.length >= limit) break;
   }
+  return out;
+}
+
+// 固定投稿（ストーリー）を持つユーザー。ホームのストーリーレール用。
+// 最後に固定投稿を追加した順。viewerFirstId を渡すとそのユーザーを先頭に寄せる。
+export async function getStoryAuthors(
+  db: DB,
+  limit: number,
+  viewerFirstId?: string | null,
+): Promise<{ username: string; name: string; image: string | null; count: number; isSelf: boolean }[]> {
+  const rows = await db
+    .select({
+      userId: storyItem.userId,
+      username: userTable.username,
+      name: userTable.name,
+      image: userTable.image,
+      count: sql<number>`count(*)`,
+      last: sql<number>`max(${storyItem.createdAt})`,
+    })
+    .from(storyItem)
+    .innerJoin(userTable, eq(storyItem.userId, userTable.id))
+    .groupBy(storyItem.userId)
+    .orderBy(desc(sql`max(${storyItem.createdAt})`))
+    .limit(limit);
+
+  const out = rows.map((r) => ({
+    username: r.username,
+    name: r.name,
+    image: r.image,
+    count: Number(r.count),
+    isSelf: !!viewerFirstId && r.userId === viewerFirstId,
+  }));
+  // 自分を先頭に
+  out.sort((a, b) => (a.isSelf === b.isSelf ? 0 : a.isSelf ? -1 : 1));
   return out;
 }
 

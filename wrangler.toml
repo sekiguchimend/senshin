@@ -41,3 +41,5 @@ id = "REPLACE_WITH_SESSION_KV_NAMESPACE_ID"
 PUBLIC_APP_URL = "http://localhost:4321"
 PUBLIC_R2_PUBLIC_URL = ""            # R2 公開バケットの URL（後で設定）
 PUBLIC_TURNSTILE_SITE_KEY = ""       # Turnstile サイトキー（後で設定）
+MAIL_FROM = ""                       # 認証メール送信元（例: no-reply@yourdomain）Resendで認証済みドメイン
+# RESEND_API_KEY はシークレット → `wrangler secret put RESEND_API_KEY`

@@ -5,13 +5,13 @@ import Avatar from "../ui/Avatar.astro";
 import IconButton from "../ui/IconButton.astro";
 import LinkButton from "../ui/LinkButton.astro";
 interface Props {
-  community: { slug: string; title: string; description?: string | null; memberCount: number };
+  community: { slug: string; title: string; description?: string | null; memberCount: number; iconImage?: string | null };
 }
 const { community } = Astro.props;
 ---
 <article class="card">
   <div class="spotlight">
-    <Avatar src={null} name={community.title} size={48} square href={`/g/${community.slug}`} />
+    <Avatar src={community.iconImage ?? null} name={community.title} size={48} square href={`/g/${community.slug}`} />
     <div class="spotlight__body">
       <h3 class="spotlight__title"><a href={`/g/${community.slug}`}>{community.title}</a></h3>
       <div class="spotlight__meta">

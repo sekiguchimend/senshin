@@ -45,12 +45,31 @@ export default function AuthForm({ mode }: Props) {
   const [username, setUsername] = useState("");
   const [show, setShow] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [needVerify, setNeedVerify] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  function looksUnverified(data: any): boolean {
+    const code = (data?.code ?? "").toString().toUpperCase();
+    const msg = (data?.message ?? data?.error ?? "").toString();
+    return code.includes("EMAIL_NOT_VERIFIED") || code.includes("VERIFI") || /verif|確認|認証/i.test(msg);
+  }
+
+  async function resend() {
+    if (!email) { setError("メールアドレスを入力してください"); return; }
+    await api("/api/auth/send-verification-email", {
+      method: "POST",
+      body: JSON.stringify({ email, callbackURL: "/" }),
+    });
+    setNotice("確認メールを再送しました。メール内のリンクから認証してください。");
+  }
 
   async function submit(e: Event) {
     e.preventDefault();
     setBusy(true);
     setError("");
+    setNotice("");
+    setNeedVerify(false);
 
     if (mode === "register") {
       const { ok, data } = await api("/api/auth/sign-up/email", {
@@ -58,11 +77,12 @@ export default function AuthForm({ mode }: Props) {
         body: JSON.stringify({ email, password, username, name: username }),
       });
       if (ok) {
-        window.location.href = "/";
+        setNotice("確認メールを送信しました。メール内のリンクからメールアドレスを認証してください。");
+        setNeedVerify(true);
       } else {
         setError(data?.message ?? data?.error ?? "登録に失敗しました");
-        setBusy(false);
       }
+      setBusy(false);
     } else {
       const { ok, data } = await api("/api/auth/sign-in/email", {
         method: "POST",
@@ -70,6 +90,10 @@ export default function AuthForm({ mode }: Props) {
       });
       if (ok) {
         window.location.href = "/";
+      } else if (looksUnverified(data)) {
+        setNeedVerify(true);
+        setError("メールアドレスが未確認です。メール内のリンクから認証してください。");
+        setBusy(false);
       } else {
         setError(data?.message ?? data?.error ?? "ログインに失敗しました");
         setBusy(false);
@@ -136,7 +160,11 @@ export default function AuthForm({ mode }: Props) {
         </button>
       </div>
 
+      {notice && <span class="auth-notice">{notice}</span>}
       {error && <span class="error">{error}</span>}
+      {needVerify && (
+        <button type="button" class="auth-resend" onClick={resend}>確認メールを再送する</button>
+      )}
 
       <button class="btn btn--primary btn--block auth-submit" type="submit" disabled={busy}>
         {busy ? "..." : mode === "register" ? "Sign up" : "Login"}

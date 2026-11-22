@@ -30,6 +30,16 @@ export const createCommunitySchema = z.object({
   slug: slugSchema,
   title: z.string().min(1).max(100),
   description: z.string().max(500).optional(),
+  iconImage: z.string().max(500).optional().nullable(),
+  bannerImage: z.string().max(500).optional().nullable(),
+});
+
+// グループ編集（モデレーターのみ）。slug は変更不可。
+export const updateCommunitySchema = z.object({
+  title: z.string().min(1).max(100).optional(),
+  description: z.string().max(500).optional().nullable(),
+  iconImage: z.string().max(500).optional().nullable(),
+  bannerImage: z.string().max(500).optional().nullable(),
 });
 
 export const createPostSchema = z

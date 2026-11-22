@@ -20,11 +20,34 @@ const { username, name, image } = Astro.props;
     <a href={`/u/${username}`} role="menuitem">プロフィール</a>
     <a href="/submit" role="menuitem">投稿する</a>
     <hr class="divider" />
-    <form method="POST" action="/api/auth/sign-out">
+    <form class="logout-form" method="POST" action="/api/auth/sign-out">
       <button type="submit" class="link-btn" role="menuitem">ログアウト</button>
     </form>
   </div>
 </details>
+
+<script>
+  // Better Auth の /sign-out は JSON を返すだけでリダイレクトしないため、
+  // fetch で確実にセッションを破棄してからトップへ遷移する（JS無効時は素の POST にフォールバック）。
+  document.querySelectorAll<HTMLFormElement>("form.logout-form").forEach((form) => {
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = form.querySelector("button");
+      if (btn) { btn.disabled = true; btn.textContent = "ログアウト中…"; }
+      try {
+        await fetch("/api/auth/sign-out", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+          credentials: "same-origin",
+        });
+      } catch {
+        /* ネットワークエラーでもトップへ遷移して再読込（セッションは再評価される） */
+      }
+      window.location.assign("/");
+    });
+  });
+</script>
 
 <style>
   .user-menu { position: relative; }

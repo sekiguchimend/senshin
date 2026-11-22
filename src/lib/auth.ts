@@ -1,6 +1,7 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { createDb, schema } from "../db";
+import { sendVerificationMail } from "./email";
 
 // Better Auth インスタンスをリクエストごとに生成する。
 // Cloudflare Workers では D1/シークレットがリクエストスコープの env から来るため、
@@ -22,9 +23,17 @@ export function createAuth(env: CloudflareEnv) {
     }),
     emailAndPassword: {
       enabled: true,
-      // 一旦メール認証は無効（後でメール送信を設定）
-      requireEmailVerification: false,
+      // メール認証必須（未認証はログイン不可）
+      requireEmailVerification: true,
       minPasswordLength: 8,
+    },
+    // メールアドレス確認（Cloudflare Email Sending で送信）
+    emailVerification: {
+      sendOnSignUp: true,
+      autoSignInAfterVerification: true,
+      sendVerificationEmail: async ({ user, url }) => {
+        await sendVerificationMail(env, user.email, url);
+      },
     },
     // 登録時に username を必須の追加フィールドとして受け取る
     user: {
@@ -38,6 +47,13 @@ export function createAuth(env: CloudflareEnv) {
           type: "string",
           required: false,
           input: true,
+        },
+      },
+      // メールアドレス変更: 現在のメール宛に承認リンクを送る
+      changeEmail: {
+        enabled: true,
+        sendChangeEmailVerification: async ({ user, url }: { user: { email: string }; url: string }) => {
+          await sendVerificationMail(env, user.email, url);
         },
       },
     },

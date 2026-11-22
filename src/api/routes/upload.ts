@@ -38,7 +38,7 @@ app.post("/", requireAuth, async (c) => {
 
   const publicUrl = c.env.PUBLIC_R2_PUBLIC_URL
     ? `${c.env.PUBLIC_R2_PUBLIC_URL}/${key}`
-    : `/api/media/${encodeURIComponent(key)}`;
+    : `/api/media/${key}`;
 
   return c.json({ key, url: publicUrl }, 201);
 });

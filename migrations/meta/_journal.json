@@ -22,6 +22,20 @@
       "when": 1792910155990,
       "tag": "0002_common_manta",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1795345139879,
+      "tag": "0003_daily_wallop",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1795363466882,
+      "tag": "0004_outstanding_iron_monger",
+      "breakpoints": true
     }
   ]
 }

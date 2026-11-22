@@ -23,7 +23,9 @@ interface Props {
     authorName: string;
     communitySlug: string;
     communityTitle?: string;
+    communityIcon?: string | null;
     userVote: number;
+    userSaved?: boolean;
   };
   loggedIn: boolean;
   viewer?: { username: string; name?: string; image?: string | null } | null;
@@ -47,7 +49,7 @@ const host = post.type === "link" && post.url ? (() => { try { return new URL(po
 ---
 <article class="card postcard">
   <header class="postcard__head">
-    <Avatar src={null} name={post.communitySlug} size={28} square href={`/g/${post.communitySlug}`} />
+    <Avatar src={post.communityIcon ?? null} name={post.communitySlug} size={28} square href={`/g/${post.communitySlug}`} />
     <div class="postcard__crumb u-grow u-truncate">
       <a href={`/g/${post.communitySlug}`} class="postcard__comm">g/{post.communitySlug}</a>
       <span class="postcard__dot" aria-hidden="true"></span>
@@ -97,6 +99,7 @@ const host = post.type === "link" && post.url ? (() => { try { return new URL(po
       permalink={permalink}
       initialScore={post.score}
       initialVote={post.userVote}
+      initialSaved={post.userSaved}
       commentCount={post.commentCount}
       loggedIn={loggedIn}
     />

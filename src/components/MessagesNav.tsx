@@ -1,9 +1,13 @@
 import { useEffect, useState } from "preact/hooks";
+import { createPortal } from "preact/compat";
 import { api } from "../lib/client";
+import Messenger from "./Messenger.tsx";
 
-// ヘッダーのメッセージアイコン。未読件数を定期ポーリングしてバッジ表示。
+// ヘッダーのメッセージアイコン。未読件数をポーリングしてバッジ表示。
+// PC では左下ポップアップを開閉、スマホでは専用ページへ遷移。
 export default function MessagesNav({ active = false }: { active?: boolean }) {
   const [count, setCount] = useState(0);
+  const [open, setOpen] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -22,17 +26,35 @@ export default function MessagesNav({ active = false }: { active?: boolean }) {
     };
   }, []);
 
+  function handleClick(e: Event) {
+    // スマホは全画面の専用ページへ
+    if (window.matchMedia("(max-width: 760px)").matches) {
+      window.location.href = "/messages";
+      return;
+    }
+    e.preventDefault();
+    setOpen((o) => !o);
+  }
+
   return (
-    <a
-      href="/messages"
-      class={`nav-icon ${active ? "is-active" : ""}`}
-      aria-label="メッセージ"
-      title="メッセージ"
-    >
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
-      </svg>
-      {count > 0 && <span class="nav-icon__dot">{count > 9 ? "9+" : count}</span>}
-    </a>
+    <>
+      <button
+        type="button"
+        class={`nav-icon ${active || open ? "is-active" : ""}`}
+        aria-label="メッセージ"
+        title="メッセージ"
+        onClick={handleClick}
+      >
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
+        </svg>
+        {count > 0 && <span class="nav-icon__dot">{count > 9 ? "9+" : count}</span>}
+      </button>
+      {open &&
+        createPortal(
+          <Messenger variant="popup" initialUsername={null} onClose={() => setOpen(false)} />,
+          document.body,
+        )}
+    </>
   );
 }

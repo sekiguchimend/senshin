@@ -107,7 +107,7 @@ export default function PostForm({ communities, defaultSlug }: Props) {
 
       {error && <span class="error">{error}</span>}
       <div>
-        <button class="btn" type="submit" disabled={busy || (type === "image" && !imageKey)}>
+        <button class="btn btn--primary btn--sm" type="submit" disabled={busy || (type === "image" && !imageKey)}>
           {busy ? "投稿中..." : "投稿する"}
         </button>
       </div>

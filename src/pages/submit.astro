@@ -15,7 +15,7 @@ const communities = await getAllCommunities(db);
 const url = new URL(Astro.request.url);
 const defaultSlug = url.searchParams.get("r") ?? undefined;
 ---
-<Base title="投稿する — senshin" active="submit">
+<Base title="投稿する — cluchii" active="submit">
   <div class="narrow">
     <Breadcrumb items={[{ label: "ホーム", href: "/" }, { label: "投稿する" }]} />
     <Panel title="投稿する">

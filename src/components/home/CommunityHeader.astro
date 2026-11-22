@@ -1,10 +1,12 @@
 ---
 // グループ詳細ページのヘッダー。バナー + アバター + タイトル + メタ + 操作。
-// 操作: 購読=JoinButton(アクション), 投稿=LinkButton(遷移/ログイン時のみ)。
+// 操作: 購読=JoinButton(アクション), 投稿=LinkButton(遷移/ログイン時のみ),
+//       編集=CommunityEdit(モデレーターのみ)。
 import Avatar from "../ui/Avatar.astro";
 import Badge from "../ui/Badge.astro";
 import LinkButton from "../ui/LinkButton.astro";
 import JoinButton from "../JoinButton.tsx";
+import CommunityEdit from "../CommunityEdit.tsx";
 interface Props {
   slug: string;
   title: string;
@@ -12,14 +14,17 @@ interface Props {
   memberCount: number;
   joined: boolean;
   loggedIn: boolean;
+  iconImage?: string | null;
+  bannerImage?: string | null;
+  canEdit?: boolean;
 }
-const { slug, title, description, memberCount, joined, loggedIn } = Astro.props;
+const { slug, title, description, memberCount, joined, loggedIn, iconImage = null, bannerImage = null, canEdit = false } = Astro.props;
 ---
 <article class="card community-header">
-  <div class="community-header__banner" aria-hidden="true"></div>
+  <div class={`community-header__banner${bannerImage ? " has-image" : ""}`} style={bannerImage ? `background-image:url(${bannerImage})` : ""} aria-hidden="true"></div>
   <div class="community-header__bar">
     <div class="community-header__avatar">
-      <Avatar src={null} name={title} size={72} square />
+      <Avatar src={iconImage} name={title} size={72} square />
     </div>
     <div class="community-header__body">
       <h1 class="community-header__title">{title}</h1>
@@ -31,6 +36,16 @@ const { slug, title, description, memberCount, joined, loggedIn } = Astro.props;
     <div class="community-header__actions">
       <JoinButton client:load slug={slug} initialJoined={joined} loggedIn={loggedIn} />
       {loggedIn && <LinkButton href={`/submit?r=${slug}`} variant="outline" size="sm">投稿</LinkButton>}
+      {canEdit && (
+        <CommunityEdit
+          client:load
+          slug={slug}
+          title={title}
+          description={description ?? null}
+          iconImage={iconImage}
+          bannerImage={bannerImage}
+        />
+      )}
     </div>
   </div>
   {description && <p class="community-header__desc muted">{description}</p>}
@@ -38,6 +53,7 @@ const { slug, title, description, memberCount, joined, loggedIn } = Astro.props;
   <style>
     .community-header { padding: 0; overflow: hidden; }
     .community-header__banner { height: 96px; background: linear-gradient(135deg, var(--n-300), var(--n-150)); }
+    .community-header__banner.has-image { background-size: cover; background-position: center; background-repeat: no-repeat; }
     .community-header__bar { display: flex; align-items: flex-end; gap: 14px; padding: 0 18px; margin-top: -26px; }
     .community-header__avatar :global(.avatar) { box-shadow: 0 0 0 4px var(--surface), var(--shadow-sm); }
     .community-header__body { flex: 1; min-width: 0; padding-bottom: 2px; }

@@ -1,0 +1,29 @@
+---
+import Base from "../../layouts/Base.astro";
+import CommunityForm from "../../components/CommunityForm.tsx";
+import Breadcrumb from "../../components/ui/Breadcrumb.astro";
+import Panel from "../../components/ui/Panel.astro";
+export const prerender = false;
+
+const user = Astro.locals.user;
+if (!user) return Astro.redirect("/login");
+---
+<Base title="新しいグループを作成 — cluchii" active="communities">
+  <div class="narrow">
+    <Breadcrumb
+      items={[
+        { label: "ホーム", href: "/" },
+        { label: "グループ", href: "/groups" },
+        { label: "新しいグループを作成" },
+      ]}
+    />
+    <Panel title="新しいグループを作成">
+      <CommunityForm client:load />
+    </Panel>
+  </div>
+
+  <style>
+    .narrow { max-width: 680px; margin: 0 auto; }
+    .narrow :global(form.stack) { max-width: none; }
+  </style>
+</Base>

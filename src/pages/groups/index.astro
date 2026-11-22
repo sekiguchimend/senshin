@@ -1,6 +1,5 @@
 ---
 import Base from "../../layouts/Base.astro";
-import CommunityForm from "../../components/CommunityForm.tsx";
 import { eq } from "drizzle-orm";
 import { communityMember } from "../../db/schema";
 import { dbFromLocals, getAllCommunities } from "../../lib/queries";
@@ -24,21 +23,12 @@ if (user && communities.length) {
   joinedSet = new Set(mem.map((m) => m.communityId));
 }
 ---
-<Base title="グループ一覧 — senshin" active="communities">
+<Base title="グループ一覧 — cluchii" active="communities">
   <div class="communities-page">
     <div class="communities-bar">
       <Breadcrumb items={[{ label: "ホーム", href: "/" }, { label: "グループ" }]} />
-      {user && <a href="#create" class="btn btn--primary btn--sm">グループを作成</a>}
+      {user && <a href="/groups/new" class="btn btn--primary btn--sm">グループを作成</a>}
     </div>
-
-    {user && (
-      <details class="card create-panel" id="create">
-        <summary>新しいグループを作成</summary>
-        <div style="margin-top:14px">
-          <CommunityForm client:load />
-        </div>
-      </details>
-    )}
 
     {communities.length === 0 ? (
       <div class="card">
@@ -48,7 +38,7 @@ if (user && communities.length) {
           message={user ? "最初のグループを作って話題を始めましょう。" : "グループの作成にはログインが必要です。"}
         >
           {user ? (
-            <a href="#create" class="btn btn--primary">グループを作成</a>
+            <a href="/groups/new" class="btn btn--primary">グループを作成</a>
           ) : (
             <LinkButton href="/login">ログイン</LinkButton>
           )}
@@ -64,6 +54,7 @@ if (user && communities.length) {
             memberCount={c.memberCount}
             joined={joinedSet.has(c.id)}
             loggedIn={!!user}
+            iconImage={c.iconImage}
           />
         ))}
       </div>
@@ -75,8 +66,6 @@ if (user && communities.length) {
     .communities-bar { display: flex; align-items: center; gap: 12px; }
     .communities-bar :global(.breadcrumb) { margin: 0; }
     .communities-bar > a { margin-left: auto; }
-    .create-panel summary { cursor: pointer; font-weight: 600; }
-    .create-panel :global(form.stack) { max-width: none; }
     .communities-list { display: flex; flex-direction: column; gap: 14px; }
   </style>
 </Base>

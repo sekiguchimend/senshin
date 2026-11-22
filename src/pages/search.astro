@@ -3,7 +3,7 @@ import Base from "../layouts/Base.astro";
 import { and, eq, or, like, desc } from "drizzle-orm";
 import { post, user as userTable, community } from "../db/schema";
 import { dbFromLocals } from "../lib/queries";
-import SearchBar from "../components/home/SearchBar.astro";
+import SearchSuggest from "../components/SearchSuggest.tsx";
 import PostListItem from "../components/home/PostListItem.astro";
 import EmptyState from "../components/ui/EmptyState.astro";
 export const prerender = false;
@@ -34,25 +34,44 @@ if (q) {
     .limit(25);
 }
 ---
-<Base title={q ? `「${q}」の検索 — senshin` : "検索 — senshin"} active="search">
+<Base title={q ? `「${q}」の検索 — cluchii` : "検索 — cluchii"} active="search" heroHeader={!q}>
   <div class="search-page">
-    <div class="search-hero">
-      <SearchBar value={q} block autofocus={!q} placeholder="グループや投稿を検索…" />
-    </div>
+    <section class={`search-hero ${q ? "search-hero--compact" : ""}`}>
+      {!q && (
+        <>
+          <div class="search-hero__bg" aria-hidden="true">
+            <img src="/illustrations/search-g1.svg" alt="" />
+            <img src="/illustrations/search-g2.svg" alt="" />
+            <img src="/illustrations/search-g3.svg" alt="" />
+            <img src="/illustrations/search-g4.svg" alt="" />
+            <img src="/illustrations/search-g5.svg" alt="" />
+            <img src="/illustrations/search-g6.svg" alt="" />
+          </div>
+          <div class="search-hero__tint" aria-hidden="true"></div>
+        </>
+      )}
+      <div class="search-hero__inner">
+        {!q && (
+          <div class="search-hero__head">
+            <h1 class="search-hero__title">何をお探しですか？</h1>
+            <p class="search-hero__sub">グループ・投稿・ユーザーをまとめて検索できます。</p>
+          </div>
+        )}
+        <SearchSuggest value={q} autofocus={!q} placeholder="グループ・投稿・ユーザーを検索…" client:load />
+      </div>
+    </section>
 
     {q && (
       <div class="search-results">
         <p class="search-count">「{q}」の結果 {results.length} 件</p>
         {results.length === 0 ? (
-          <div class="card">
-            <EmptyState
-              illustration="search"
-              title="見つかりませんでした"
-              message={`「${q}」に一致する投稿はありません。別のキーワードで試してください。`}
-            />
-          </div>
+          <EmptyState
+            illustration="search"
+            title="見つかりませんでした"
+            message={`「${q}」に一致する投稿はありません。別のキーワードで試してください。`}
+          />
         ) : (
-          <div class="card">
+          <div class="search-list">
             {results.map((p) => (
               <PostListItem
                 id={p.id}
@@ -73,7 +92,68 @@ if (q) {
 
   <style>
     .search-page { max-width: 720px; margin: 0 auto; }
-    .search-hero { margin: 4px 0 18px; }
+
+    /* ランディング: 検索バーを画面中央に、背景は画面全体へ固定 */
+    .search-hero {
+      position: relative;
+      display: grid;
+      place-items: center;
+      min-height: calc(100vh - 52px - 96px);
+      padding: 48px 24px;
+      margin: 0 0 22px;
+    }
+
+    /* 背景レイヤー: 検索系 SVG 6枚を 3列×2行で画面全体に敷く（固定） */
+    .search-hero__bg {
+      position: fixed; inset: 0; z-index: 0; pointer-events: none;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(2, 1fr);
+      gap: 2.5vw;
+      padding: 4vh 4vw;
+      place-items: center;
+    }
+    .search-hero__bg img { max-width: 92%; max-height: 82%; width: auto; height: auto; }
+
+    /* 上レイヤー: テーマカラーのグラデ */
+    .search-hero__tint {
+      position: fixed; inset: 0; z-index: 0; pointer-events: none;
+      background: linear-gradient(
+        155deg,
+        rgba(88, 101, 242, 0.88) 0%,
+        rgba(88, 101, 242, 0.64) 45%,
+        rgba(88, 101, 242, 0.82) 100%
+      );
+    }
+
+
+    /* 結果表示時: 検索バーのみ（枠線・背景なし） */
+    .search-hero--compact {
+      min-height: 0; padding: 8px 0 4px; margin: 4px 0 16px;
+      border: none; background: none; border-radius: 0;
+    }
+
+    /* 前面: 検索バー */
+    .search-hero__inner {
+      position: relative; z-index: 1;
+      width: 100%; max-width: 680px;
+      display: flex; flex-direction: column; align-items: center; gap: 22px;
+    }
+    .search-hero__head { text-align: center; }
+    .search-hero__title {
+      margin: 0; font-size: 2.1rem; font-weight: 800; letter-spacing: -0.03em;
+      color: #fff; text-shadow: 0 2px 14px rgba(32, 38, 96, 0.35);
+    }
+    .search-hero__sub {
+      margin: 12px 0 0; font-size: 1.08rem; font-weight: 500;
+      color: #fff; opacity: 0.95; text-shadow: 0 1px 10px rgba(32, 38, 96, 0.3);
+    }
+
     .search-count { margin: 0 0 10px; font-size: 0.82rem; color: var(--text-3); font-weight: 600; }
+
+    @media (max-width: 560px) {
+      .search-hero { min-height: 52vh; padding: 36px 18px; }
+      .search-hero__title { font-size: 1.4rem; }
+    }
   </style>
 </Base>

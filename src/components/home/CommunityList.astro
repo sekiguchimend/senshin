@@ -6,6 +6,7 @@ interface Item {
   slug: string;
   title: string;
   memberCount: number;
+  iconImage?: string | null;
 }
 interface Props { items: Item[] }
 const { items } = Astro.props;
@@ -13,7 +14,7 @@ const { items } = Astro.props;
 <div class="clist">
   {items.map((it) => (
     <div class="crow">
-      <Avatar src={null} name={it.title} size={40} square href={`/g/${it.slug}`} />
+      <Avatar src={it.iconImage ?? null} name={it.title} size={40} square href={`/g/${it.slug}`} />
       <div class="crow__main">
         <a class="crow__name" href={`/g/${it.slug}`}>{it.title}</a>
         <Badge dot>{it.memberCount.toLocaleString()} メンバー</Badge>

@@ -1,64 +1,25 @@
 ---
-// イラスト表示。
-// 既定はモノクロのオリジナル簡易イラスト（すぐ使える）。
-// unDraw を使う場合: https://undraw.co/illustrations でカラーを #333333 にして SVG を
-// ダウンロードし public/illustrations/<name>.svg に置き、src="/illustrations/<name>.svg" を渡す。
+// イラスト表示。unDraw（https://undraw.co）の実アセットを使う。
+// SVG は public/illustrations/<name>.svg に配置し、アクセント色はテーマ色（#5865F2）に置換済み。
+// src を渡せば任意の画像で差し替え可能。
 interface Props {
   name?: "empty" | "search" | "notfound" | "error";
-  src?: string | null;   // 指定時は public の画像（unDraw 等）を使う
+  src?: string | null;   // 指定時はその画像を使う
   size?: number;
   class?: string;
   alt?: string;
 }
 const { name = "empty", src = null, size = 200, class: cls = "", alt = "" } = Astro.props;
-// グレースケール ramp（黒白テーマ内）。
-const G1 = "#efefef", G2 = "#e3e3e3", G3 = "#d4d4d4";
-const INK = "#171717", INK2 = "#171717";
+const resolved = src ?? `/illustrations/${name}.svg`;
 ---
-{src ? (
-  <img src={src} alt={alt} width={size} style={`max-width:100%;height:auto`} class={`illu ${cls}`} loading="lazy" />
-) : (
-  <svg class={`illu ${cls}`} width={size} viewBox="0 0 220 160" role="img" aria-label={alt} fill="none">
-    <ellipse cx="110" cy="140" rx="78" ry="10" fill={G2} />
-    {name === "empty" && (
-      <g>
-        <path d="M56 70h108l-12 54a6 6 0 0 1-6 5H74a6 6 0 0 1-6-5L56 70Z" fill={G1} stroke={INK} stroke-width="3" stroke-linejoin="round" />
-        <path d="M48 56h124l-8 16H56l-8-16Z" fill={G3} stroke={INK} stroke-width="3" stroke-linejoin="round" />
-        <path d="M92 92h36" stroke={INK2} stroke-width="3" stroke-linecap="round" />
-        <circle cx="86" cy="40" r="3" fill={INK2} />
-        <circle cx="134" cy="34" r="4" fill={G3} />
-        <path d="M150 48l4-8" stroke={G3} stroke-width="3" stroke-linecap="round" />
-      </g>
-    )}
-    {name === "search" && (
-      <g>
-        <rect x="58" y="44" width="78" height="92" rx="6" fill={G1} stroke={INK} stroke-width="3" />
-        <path d="M72 66h50M72 82h50M72 98h32" stroke={G3} stroke-width="4" stroke-linecap="round" />
-        <circle cx="138" cy="104" r="24" fill="#fff" stroke={INK} stroke-width="3" />
-        <circle cx="138" cy="104" r="12" fill={G2} stroke={INK2} stroke-width="2" />
-        <path d="M156 122l14 14" stroke={INK} stroke-width="5" stroke-linecap="round" />
-      </g>
-    )}
-    {name === "notfound" && (
-      <g>
-        <rect x="64" y="40" width="92" height="84" rx="8" fill={G1} stroke={INK} stroke-width="3" />
-        <path d="M64 58h92" stroke={INK} stroke-width="3" />
-        <circle cx="74" cy="49" r="2.5" fill={INK2} />
-        <circle cx="83" cy="49" r="2.5" fill={INK2} />
-        <circle cx="92" cy="49" r="2.5" fill={INK2} />
-        <path d="M98 78a12 12 0 1 1 15 14v8" fill="none" stroke={INK} stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
-        <circle cx="110.5" cy="112" r="3.4" fill={INK} />
-      </g>
-    )}
-    {name === "error" && (
-      <g>
-        <path d="M110 46l46 76a6 6 0 0 1-5 9H69a6 6 0 0 1-5-9l46-76a6 6 0 0 1 10 0Z" fill={G1} stroke={INK} stroke-width="3" stroke-linejoin="round" />
-        <path d="M110 82v24" stroke={INK} stroke-width="6" stroke-linecap="round" />
-        <circle cx="110" cy="120" r="4" fill={INK} />
-      </g>
-    )}
-  </svg>
-)}
+<img
+  src={resolved}
+  alt={alt}
+  width={size}
+  style="max-width:100%;height:auto"
+  class={`illu ${cls}`}
+  loading="lazy"
+/>
 
 <style>
   .illu { display: block; margin: 0 auto; }

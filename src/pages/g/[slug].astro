@@ -29,18 +29,20 @@ const [rawFeed, memRows, mods] = await Promise.all([
   getFeed(db, { sort, communityId: cm.id, limit, offset: (page - 1) * limit }),
   user
     ? db
-        .select({ id: communityMember.id })
+        .select({ id: communityMember.id, role: communityMember.role })
         .from(communityMember)
         .where(and(eq(communityMember.communityId, cm.id), eq(communityMember.userId, user.id)))
         .limit(1)
-    : Promise.resolve([] as { id: string }[]),
+    : Promise.resolve([] as { id: string; role: string }[]),
   getCommunityModerators(db, cm.id),
 ]);
 const posts = await attachVotes(db, rawFeed, user?.id ?? null);
 const joined = memRows.length > 0;
+const canEdit = memRows[0]?.role === "moderator";
 const sorts: Array<[string, string]> = [["hot", "人気"], ["new", "新着"], ["top", "トップ"]];
 ---
-<Base title={`g/${cm.slug} — senshin`} active="communities" wide>
+<Base title={`g/${cm.slug} — cluchii`} active="communities" wide>
+  <div class="board-wrap">
   <Breadcrumb items={[{ label: "ホーム", href: "/" }, { label: "グループ", href: "/groups" }, { label: `g/${cm.slug}` }]} />
 
   <CommunityHeader
@@ -50,6 +52,9 @@ const sorts: Array<[string, string]> = [["hot", "人気"], ["new", "新着"], ["
     memberCount={cm.memberCount}
     joined={joined}
     loggedIn={!!user}
+    iconImage={cm.iconImage}
+    bannerImage={cm.bannerImage}
+    canEdit={canEdit}
   />
 
   <div class="board-grid">
@@ -96,9 +101,11 @@ const sorts: Array<[string, string]> = [["hot", "人気"], ["new", "新着"], ["
       <ModeratorList mods={mods} />
     </aside>
   </div>
+  </div>
 
   <style>
-    .board-grid { display: grid; grid-template-columns: minmax(0, 1fr) 312px; gap: 24px; align-items: start; margin-top: 16px; }
+    .board-wrap { max-width: 1120px; margin: 0 auto; }
+    .board-grid { display: grid; grid-template-columns: minmax(0, 1fr) 348px; gap: 24px; align-items: start; margin-top: 16px; }
     .board-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
     .board-feed { display: flex; flex-direction: column; gap: 14px; }
     .board-side { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 84px; }

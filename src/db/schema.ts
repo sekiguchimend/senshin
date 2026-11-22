@@ -103,6 +103,8 @@ export const community = sqliteTable(
     slug: text("slug").notNull().unique(), // URL用: /g/:slug
     title: text("title").notNull(),
     description: text("description"),
+    iconImage: text("icon_image"), // グループアイコン（R2 URL）
+    bannerImage: text("banner_image"), // グループ背景/バナー（R2 URL）
     createdBy: text("created_by")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
@@ -486,6 +488,27 @@ export const block = sqliteTable(
   },
   (t) => ({
     uniqBlock: unique("block_uniq").on(t.blockerId, t.blockedId),
+  }),
+);
+
+// 固定投稿（インスタのハイライト風ストーリー）。ユーザーが自分のプロフィールに
+// 画像＋キャプションのカードを固定でき、ホームのストーリーレールから閲覧できる。
+export const storyItem = sqliteTable(
+  "story_item",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    imageKey: text("image_key"), // R2 キー（任意）
+    caption: text("caption"), // キャプション（任意）
+    position: integer("position").notNull().default(0),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (t) => ({
+    userIdx: index("story_user_idx").on(t.userId),
   }),
 );
 

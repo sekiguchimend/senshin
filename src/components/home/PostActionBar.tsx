@@ -9,6 +9,7 @@ interface Props {
   initialVote: number; // -1 | 0 | 1
   commentCount: number;
   loggedIn: boolean;
+  initialSaved?: boolean;
 }
 
 // 掲示板の投稿アクションバー。板の投票モデル(上下票)に合わせた投票ピル +
@@ -20,11 +21,13 @@ export default function PostActionBar({
   initialVote,
   commentCount,
   loggedIn,
+  initialSaved = false,
 }: Props) {
   const [score, setScore] = useState(initialScore);
   const [vote, setVote] = useState(initialVote);
   const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState(initialSaved);
+  const [savingBm, setSavingBm] = useState(false);
   const [shareLabel, setShareLabel] = useState("共有");
 
   async function cast(value: 1 | -1) {
@@ -69,6 +72,21 @@ export default function PostActionBar({
     }
   }
 
+  async function toggleSave() {
+    if (!loggedIn) {
+      window.location.href = "/login";
+      return;
+    }
+    if (savingBm) return;
+    setSavingBm(true);
+    const prev = saved;
+    setSaved(!prev);
+    const { ok, data } = await api(`/api/saved/post/${postId}`, { method: "POST" });
+    if (ok && typeof data?.saved === "boolean") setSaved(data.saved);
+    else setSaved(prev);
+    setSavingBm(false);
+  }
+
   const fmt = (n: number) => (Math.abs(n) >= 1000 ? `${(n / 1000).toFixed(1)}k` : `${n}`);
 
   return (
@@ -110,9 +128,10 @@ export default function PostActionBar({
       <button
         type="button"
         class={`action-chip action-chip--icon ${saved ? "is-active" : ""}`}
-        onClick={() => setSaved((s) => !s)}
+        onClick={toggleSave}
         aria-label={saved ? "保存済み" : "保存"}
         aria-pressed={saved}
+        disabled={savingBm}
       >
         <Bookmark size={18} fill={saved ? "currentColor" : "none"} />
       </button>

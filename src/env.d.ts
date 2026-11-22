@@ -14,6 +14,9 @@ interface CloudflareEnv {
   BETTER_AUTH_SECRET: string;
   BETTER_AUTH_URL: string;
   TURNSTILE_SECRET_KEY: string;
+  // メール送信（Resend）
+  RESEND_API_KEY?: string;
+  MAIL_FROM?: string;
 }
 
 type Runtime = import("@astrojs/cloudflare").Runtime<CloudflareEnv>;

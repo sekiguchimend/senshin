@@ -11,9 +11,58 @@ import {
   block,
 } from "../../db/schema";
 import { genId } from "../../lib/utils";
+import { z } from "zod";
+import { usernameSchema } from "../../lib/validation";
 
 // /api/users
 const app = new Hono<AppEnv>();
+
+// プロフィール更新スキーマ（部分更新）
+const updateMeSchema = z.object({
+  name: z.string().trim().min(1).max(50).optional(),
+  username: usernameSchema.optional(),
+  bio: z.string().trim().max(300).optional().nullable(),
+  image: z.string().trim().max(500).optional().nullable(),
+  banner: z.string().trim().max(500).optional().nullable(),
+});
+
+// 自分のプロフィールを更新（名前 / ユーザー名 / bio / アイコン）
+app.patch("/me", requireAuth, async (c) => {
+  const db = c.get("db");
+  const me = c.get("user")!;
+  const parsed = updateMeSchema.safeParse(await c.req.json().catch(() => ({})));
+  if (!parsed.success) return c.json({ error: "入力が不正です" }, 400);
+  const d = parsed.data;
+
+  const patch: Record<string, unknown> = {};
+  if (d.name !== undefined) patch.name = d.name;
+  if (d.bio !== undefined) patch.bio = d.bio || null;
+  if (d.image !== undefined) patch.image = d.image || null;
+  if (d.banner !== undefined) patch.bannerImage = d.banner || null;
+
+  // ユーザー名は重複チェック（自分以外が使っていないか）
+  if (d.username !== undefined && d.username !== me.username) {
+    const taken = await db
+      .select({ id: userTable.id })
+      .from(userTable)
+      .where(eq(userTable.username, d.username))
+      .limit(1);
+    if (taken.length) return c.json({ error: "このユーザー名は使われています" }, 409);
+    patch.username = d.username;
+  }
+
+  if (Object.keys(patch).length === 0) return c.json({ ok: true, username: me.username });
+
+  (patch as any).updatedAt = new Date();
+  await db.update(userTable).set(patch).where(eq(userTable.id, me.id));
+
+  const updated = await db
+    .select({ username: userTable.username, name: userTable.name, bio: userTable.bio, image: userTable.image })
+    .from(userTable)
+    .where(eq(userTable.id, me.id))
+    .limit(1);
+  return c.json({ ok: true, user: updated[0] });
+});
 
 // 指定 username のユーザー行（id 含む）を取得するヘルパ
 async function findByUsername(db: AppEnv["Variables"]["db"], username: string) {
