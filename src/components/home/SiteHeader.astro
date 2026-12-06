@@ -5,6 +5,8 @@ import NavIconLink from "./NavIconLink.astro";
 import UserMenu from "./UserMenu.astro";
 import LinkButton from "../ui/LinkButton.astro";
 import MessagesNav from "../MessagesNav.tsx";
+import NotificationsNav from "../NotificationsNav.tsx";
+import Icon from "../ui/Icon.astro";
 
 interface Props {
   active?: "home" | "communities" | "search" | "submit" | null;
@@ -15,18 +17,46 @@ interface Props {
 const { active = null, user = null, searchValue = "", heroHeader = false } = Astro.props;
 ---
 <header class={`site-header ${heroHeader ? "site-header--hero" : ""}`}>
-  <a href="/" class="site-logo" aria-label="cluchii ホーム">
-    <img class="site-logo__img" src="/logo.png" alt="cluchii" />
+  <a href="/" class="site-logo" aria-label="Clutchii ホーム">
+    <img class="site-logo__img site-logo__img--light" src="/logo.png" alt="Clutchii" />
+    <img class="site-logo__img site-logo__img--dark" src="/logo_white.png" alt="Clutchii" />
   </a>
 
   <SearchBar value={searchValue} />
 
   <nav class="header-nav" aria-label="メインナビゲーション">
+    <details class="nav-burger">
+      <summary class="nav-burger__btn" aria-label="メニュー">
+        <Icon name="menu" size={24} />
+      </summary>
+      <div class="nav-burger__pop" role="menu">
+        <a href="/" class={active === "home" ? "is-active" : ""}><Icon name="home" size={18} />ホーム</a>
+        <a href="/groups" class={active === "communities" ? "is-active" : ""}><Icon name="telescope" size={18} />グループを探す</a>
+        <a href="/search" class={active === "search" ? "is-active" : ""}><Icon name="search" size={18} />検索</a>
+        {user && (
+          <>
+            <a href="/submit" class={active === "submit" ? "is-active" : ""}><Icon name="square-pen" size={18} />投稿する</a>
+            <a href="/notifications"><Icon name="bell" size={18} />通知</a>
+            <a href="/messages"><Icon name="mail" size={18} />メッセージ</a>
+            <span class="nav-burger__sep" aria-hidden="true"></span>
+            <a href={`/u/${user.username}`}><Icon name="users" size={18} />プロフィール</a>
+          </>
+        )}
+        {!user && (
+          <>
+            <span class="nav-burger__sep" aria-hidden="true"></span>
+            <a href="/login">ログイン</a>
+            <a href="/register">新規登録</a>
+          </>
+        )}
+      </div>
+    </details>
     <NavIconLink href="/" icon="home" label="ホーム" active={active === "home"} />
     <NavIconLink href="/groups" icon="telescope" label="グループを探す" active={active === "communities"} />
     <NavIconLink href="/search" icon="search" label="検索" active={active === "search"} />
     {user && (
       <>
+        <NotificationsNav client:load />
         <MessagesNav client:load />
         <NavIconLink href="/submit" icon="square-pen" label="投稿する" active={active === "submit"} />
         <span class="header-divider" aria-hidden="true"></span>

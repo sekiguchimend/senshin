@@ -1,40 +1,92 @@
 ---
 import Base from "../layouts/Base.astro";
-import { and, eq, or, like, desc } from "drizzle-orm";
+import { and, eq, or, like, desc, sql } from "drizzle-orm";
 import { post, user as userTable, community } from "../db/schema";
-import { dbFromLocals } from "../lib/queries";
+import { dbFromLocals, getViewerCommunityIds, postVisibilityCond } from "../lib/queries";
+import { ftsMatch } from "../lib/utils";
 import SearchSuggest from "../components/SearchSuggest.tsx";
 import PostListItem from "../components/home/PostListItem.astro";
 import EmptyState from "../components/ui/EmptyState.astro";
 export const prerender = false;
 
 const db = dbFromLocals(Astro.locals);
+const viewer = Astro.locals.user;
 const url = new URL(Astro.request.url);
 const q = (url.searchParams.get("q") ?? "").trim();
+const tab = (url.searchParams.get("type") ?? "posts") as "posts" | "communities" | "users";
+
+// 非公開グループの投稿は検索結果からも除外（メンバー / 作者本人のみ可視）
+const viewerMemberIds = await getViewerCommunityIds(db, viewer?.id ?? null);
+const idList = viewerMemberIds.length
+  ? sql`OR c.id IN (${sql.join(viewerMemberIds.map((id) => sql`${id}`), sql`, `)})`
+  : sql``;
+const ftsVisibility = viewer
+  ? sql` AND (c.visibility = 'public' OR p.author_id = ${viewer.id} ${idList})`
+  : sql` AND c.visibility = 'public'`;
 
 let results: any[] = [];
+let communities: any[] = [];
+let users: any[] = [];
 if (q) {
-  const pattern = `%${q.replace(/[%_]/g, "")}%`;
-  results = await db
-    .select({
-      id: post.id,
-      title: post.title,
-      type: post.type,
-      score: post.score,
-      commentCount: post.commentCount,
-      createdAt: post.createdAt,
-      authorName: userTable.username,
-      communitySlug: community.slug,
-    })
-    .from(post)
-    .innerJoin(userTable, eq(post.authorId, userTable.id))
-    .innerJoin(community, eq(post.communityId, community.id))
-    .where(and(eq(post.isDeleted, false), or(like(post.title, pattern), like(post.body, pattern))))
-    .orderBy(desc(post.score))
-    .limit(25);
+  const m = ftsMatch(q);
+  if (m) {
+    // FTS5(trigram) による部分一致検索。全表走査を避けインデックスで解決。
+    [results, communities, users] = await Promise.all([
+      db.all(sql`SELECT p.id AS id, p.title AS title, p.type AS type, p.score AS score,
+                        p.comment_count AS commentCount, p.created_at AS createdAt,
+                        u.username AS authorName, c.slug AS communitySlug
+                 FROM post_fts f JOIN post p ON p.rowid = f.rowid
+                 JOIN "user" u ON u.id = p.author_id JOIN community c ON c.id = p.community_id
+                 WHERE post_fts MATCH ${m} AND p.is_deleted = 0${ftsVisibility} ORDER BY rank LIMIT 25`),
+      db.all(sql`SELECT c.slug AS slug, c.title AS title, c.description AS description,
+                        c.member_count AS memberCount, c.icon_image AS iconImage
+                 FROM community_fts f JOIN community c ON c.rowid = f.rowid
+                 WHERE community_fts MATCH ${m} ORDER BY c.member_count DESC LIMIT 25`),
+      db.all(sql`SELECT u.username AS username, u.name AS name, u.image AS image,
+                        u.post_karma AS postKarma, u.comment_karma AS commentKarma
+                 FROM user_fts f JOIN "user" u ON u.rowid = f.rowid
+                 WHERE user_fts MATCH ${m} LIMIT 25`),
+    ]);
+    // 生SQLでは created_at は unix 秒。PostListItem は Date を期待するため変換。
+    results = results.map((r: any) => ({ ...r, createdAt: new Date(Number(r.createdAt) * 1000) }));
+  } else {
+    // 1〜2 文字: 前方一致でフォールバック
+    const pat = `${q.replace(/[%_]/g, "")}%`;
+    [results, communities, users] = await Promise.all([
+      db
+        .select({
+          id: post.id, title: post.title, type: post.type, score: post.score,
+          commentCount: post.commentCount, createdAt: post.createdAt,
+          authorName: userTable.username, communitySlug: community.slug,
+        })
+        .from(post)
+        .innerJoin(userTable, eq(post.authorId, userTable.id))
+        .innerJoin(community, eq(post.communityId, community.id))
+        .where(and(eq(post.isDeleted, false), like(post.title, pat), postVisibilityCond(viewer?.id ?? null, viewerMemberIds)))
+        .orderBy(desc(post.score))
+        .limit(25),
+      db
+        .select({ slug: community.slug, title: community.title, description: community.description, memberCount: community.memberCount, iconImage: community.iconImage })
+        .from(community)
+        .where(or(like(community.title, pat), like(community.slug, pat)))
+        .orderBy(desc(community.memberCount))
+        .limit(25),
+      db
+        .select({ username: userTable.username, name: userTable.name, image: userTable.image, postKarma: userTable.postKarma, commentKarma: userTable.commentKarma })
+        .from(userTable)
+        .where(or(like(userTable.username, pat), like(userTable.name, pat)))
+        .limit(25),
+    ]);
+  }
 }
+const counts = { posts: results.length, communities: communities.length, users: users.length };
+const tabDefs: Array<["posts" | "communities" | "users", string]> = [
+  ["posts", "投稿"],
+  ["communities", "グループ"],
+  ["users", "ユーザー"],
+];
 ---
-<Base title={q ? `「${q}」の検索 — cluchii` : "検索 — cluchii"} active="search" heroHeader={!q}>
+<Base title={q ? `「${q}」の検索 — Clutchii` : "検索 — Clutchii"} active="search" heroHeader={!q}>
   <div class="search-page">
     <section class={`search-hero ${q ? "search-hero--compact" : ""}`}>
       {!q && (
@@ -42,7 +94,6 @@ if (q) {
           <div class="search-hero__bg" aria-hidden="true">
             <img src="/illustrations/search-g1.svg" alt="" />
             <img src="/illustrations/search-g2.svg" alt="" />
-            <img src="/illustrations/search-g3.svg" alt="" />
             <img src="/illustrations/search-g4.svg" alt="" />
             <img src="/illustrations/search-g5.svg" alt="" />
             <img src="/illustrations/search-g6.svg" alt="" />
@@ -63,28 +114,64 @@ if (q) {
 
     {q && (
       <div class="search-results">
-        <p class="search-count">「{q}」の結果 {results.length} 件</p>
-        {results.length === 0 ? (
-          <EmptyState
-            illustration="search"
-            title="見つかりませんでした"
-            message={`「${q}」に一致する投稿はありません。別のキーワードで試してください。`}
-          />
-        ) : (
-          <div class="search-list">
-            {results.map((p) => (
-              <PostListItem
-                id={p.id}
-                title={p.title}
-                type={p.type}
-                communitySlug={p.communitySlug}
-                score={p.score}
-                commentCount={p.commentCount}
-                createdAt={p.createdAt}
-                authorName={p.authorName}
-              />
-            ))}
-          </div>
+        <div class="tabs search-tabs">
+          {tabDefs.map(([key, label]) => (
+            <a href={`/search?q=${encodeURIComponent(q)}&type=${key}`} class={tab === key ? "active" : ""}>
+              {label}{counts[key] > 0 ? ` (${counts[key]})` : ""}
+            </a>
+          ))}
+        </div>
+
+        {tab === "posts" && (
+          results.length === 0 ? (
+            <EmptyState illustration="search" title="見つかりませんでした" message={`「${q}」に一致する投稿はありません。`} />
+          ) : (
+            <div class="search-list">
+              {results.map((p) => (
+                <PostListItem id={p.id} title={p.title} type={p.type} communitySlug={p.communitySlug} score={p.score} commentCount={p.commentCount} createdAt={p.createdAt} authorName={p.authorName} />
+              ))}
+            </div>
+          )
+        )}
+
+        {tab === "communities" && (
+          communities.length === 0 ? (
+            <EmptyState illustration="search" title="見つかりませんでした" message={`「${q}」に一致するグループはありません。`} />
+          ) : (
+            <div class="search-entities">
+              {communities.map((cm) => (
+                <a class="search-entity" href={`/g/${cm.slug}`}>
+                  <span class="avatar avatar--square" style="width:44px;height:44px;font-size:18px">
+                    {cm.iconImage ? <img src={cm.iconImage} alt="" /> : <span>{(cm.title ?? cm.slug).charAt(0)}</span>}
+                  </span>
+                  <span class="search-entity__body">
+                    <span class="search-entity__name">{cm.title}</span>
+                    <span class="search-entity__meta">g/{cm.slug} · {cm.memberCount.toLocaleString()} メンバー</span>
+                  </span>
+                </a>
+              ))}
+            </div>
+          )
+        )}
+
+        {tab === "users" && (
+          users.length === 0 ? (
+            <EmptyState illustration="search" title="見つかりませんでした" message={`「${q}」に一致するユーザーはいません。`} />
+          ) : (
+            <div class="search-entities">
+              {users.map((us) => (
+                <a class="search-entity" href={`/u/${us.username}`}>
+                  <span class="avatar" style="width:44px;height:44px;font-size:18px">
+                    {us.image ? <img src={us.image} alt="" /> : <span>{(us.name ?? us.username).charAt(0)}</span>}
+                  </span>
+                  <span class="search-entity__body">
+                    <span class="search-entity__name">{us.name ?? us.username}</span>
+                    <span class="search-entity__meta">@{us.username} · カルマ {(us.postKarma + us.commentKarma).toLocaleString()}</span>
+                  </span>
+                </a>
+              ))}
+            </div>
+          )
         )}
       </div>
     )}

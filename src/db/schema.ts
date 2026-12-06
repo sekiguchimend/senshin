@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, index, unique } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, index, unique, check } from "drizzle-orm/sqlite-core";
 import { relations, sql } from "drizzle-orm";
 
 // =====================================================================
@@ -29,15 +29,26 @@ export const user = sqliteTable("user", {
     .notNull()
     .default("system"),
   showNsfw: integer("show_nsfw", { mode: "boolean" }).notNull().default(false),
+  // 通知プリファレンス（種別ごとに on/off。既定は全て有効）
+  notifyReplies: integer("notify_replies", { mode: "boolean" }).notNull().default(true),
+  notifyFollows: integer("notify_follows", { mode: "boolean" }).notNull().default(true),
+  notifyMentions: integer("notify_mentions", { mode: "boolean" }).notNull().default(true),
+  notifyMessages: integer("notify_messages", { mode: "boolean" }).notNull().default(true),
   // サイト管理者フラグ
   isAdmin: integer("is_admin", { mode: "boolean" }).notNull().default(false),
+  // 二要素認証（better-auth twoFactor プラグインが使用）
+  twoFactorEnabled: integer("two_factor_enabled", { mode: "boolean" }).notNull().default(false),
   createdAt: integer("created_at", { mode: "timestamp" })
     .notNull()
     .default(sql`(unixepoch())`),
   updatedAt: integer("updated_at", { mode: "timestamp" })
     .notNull()
     .default(sql`(unixepoch())`),
-});
+}, (t) => ({
+  // ユーザー名の前方一致検索（サジェスト）を大小無視でインデックス化するため NOCASE 索引。
+  // これにより `username LIKE 'q%'` が全走査ではなくレンジスキャンで解決できる。
+  usernameCiIdx: index("user_username_ci_idx").on(sql`${t.username} collate nocase`),
+}));
 
 export const session = sqliteTable("session", {
   id: text("id").primaryKey(),
@@ -105,6 +116,10 @@ export const community = sqliteTable(
     description: text("description"),
     iconImage: text("icon_image"), // グループアイコン（R2 URL）
     bannerImage: text("banner_image"), // グループ背景/バナー（R2 URL）
+    // 公開範囲: public=誰でも投稿を閲覧可 / private=メンバーのみ閲覧可
+    visibility: text("visibility", { enum: ["public", "private"] })
+      .notNull()
+      .default("public"),
     createdBy: text("created_by")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
@@ -154,13 +169,14 @@ export const post = sqliteTable(
     authorId: text("author_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    type: text("type", { enum: ["text", "link", "image"] })
+    type: text("type", { enum: ["text", "link", "image", "poll"] })
       .notNull()
       .default("text"),
     title: text("title").notNull(),
     body: text("body"), // text投稿のMarkdown本文
     url: text("url"), // link投稿のURL
-    imageKey: text("image_key"), // image投稿のR2キー
+    imageKey: text("image_key"), // image投稿のR2キー（先頭/カバー画像。複数は post_image）
+    crosspostOfId: text("crosspost_of_id"), // クロスポスト元の投稿ID（アプリ側でFK担保）
     score: integer("score").notNull().default(0), // up - down の集計
     commentCount: integer("comment_count").notNull().default(0),
     flairId: text("flair_id"), // 投稿フレア（flair.id、FKはアプリ側で担保）
@@ -168,6 +184,11 @@ export const post = sqliteTable(
     isSpoiler: integer("is_spoiler", { mode: "boolean" }).notNull().default(false),
     isLocked: integer("is_locked", { mode: "boolean" }).notNull().default(false),
     isPinned: integer("is_pinned", { mode: "boolean" }).notNull().default(false),
+    // 投票(poll)設定
+    pollExpiresAt: integer("poll_expires_at", { mode: "timestamp" }), // 投票締切（null=無期限）
+    pollMultiple: integer("poll_multiple", { mode: "boolean" }).notNull().default(false), // 複数選択可
+    // 予約投稿: 公開予定時刻（null=即時公開）。これより未来なら作者以外には非表示。
+    publishAt: integer("publish_at", { mode: "timestamp" }),
     isDeleted: integer("is_deleted", { mode: "boolean" })
       .notNull()
       .default(false),
@@ -238,6 +259,8 @@ export const vote = sqliteTable(
     // 1ユーザー1ターゲットにつき1票（二重投票防止）
     uniqVote: unique("vote_uniq").on(t.userId, t.targetType, t.targetId),
     targetIdx: index("vote_target_idx").on(t.targetType, t.targetId),
+    typeChk: check("vote_target_type_chk", sql`${t.targetType} in ('post','comment')`),
+    valueChk: check("vote_value_chk", sql`${t.value} in (-1,1)`),
   }),
 );
 
@@ -264,6 +287,8 @@ export const report = sqliteTable(
   (t) => ({
     targetIdx: index("report_target_idx").on(t.targetType, t.targetId),
     statusIdx: index("report_status_idx").on(t.status),
+    typeChk: check("report_target_type_chk", sql`${t.targetType} in ('post','comment')`),
+    statusChk: check("report_status_chk", sql`${t.status} in ('open','resolved','dismissed')`),
   }),
 );
 
@@ -284,6 +309,28 @@ export const saved = sqliteTable(
   (t) => ({
     uniqSaved: unique("saved_uniq").on(t.userId, t.targetType, t.targetId),
     userIdx: index("saved_user_idx").on(t.userId),
+    typeChk: check("saved_target_type_chk", sql`${t.targetType} in ('post','comment')`),
+  }),
+);
+
+// 投稿の非表示（ユーザーが自分のフィードから隠す）
+export const postHide = sqliteTable(
+  "post_hide",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    postId: text("post_id")
+      .notNull()
+      .references(() => post.id, { onDelete: "cascade" }),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (t) => ({
+    uniqHide: unique("post_hide_uniq").on(t.userId, t.postId),
+    userIdx: index("post_hide_user_idx").on(t.userId),
   }),
 );
 
@@ -296,7 +343,7 @@ export const notification = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     type: text("type", {
-      enum: ["comment_reply", "post_reply", "mention", "mod", "system", "follow"],
+      enum: ["comment_reply", "post_reply", "mention", "mod", "system", "follow", "message"],
     }).notNull(),
     actorId: text("actor_id"), // 行為者（通知を発生させたユーザー）
     targetType: text("target_type", { enum: ["post", "comment", "message"] }),
@@ -311,6 +358,31 @@ export const notification = sqliteTable(
   (t) => ({
     userIdx: index("notification_user_idx").on(t.userId, t.isRead),
     createdIdx: index("notification_created_idx").on(t.createdAt),
+    typeChk: check(
+      "notification_type_chk",
+      sql`${t.type} in ('comment_reply','post_reply','mention','mod','system','follow','message')`,
+    ),
+  }),
+);
+
+// Web Push 購読端末（1ユーザー複数端末）。endpoint でユニーク。
+export const pushSubscription = sqliteTable(
+  "push_subscription",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull().unique(),
+    p256dh: text("p256dh").notNull(), // 購読公開鍵（base64url）
+    auth: text("auth").notNull(), // 認証シークレット（base64url）
+    userAgent: text("user_agent"),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (t) => ({
+    userIdx: index("push_sub_user_idx").on(t.userId),
   }),
 );
 
@@ -512,6 +584,193 @@ export const storyItem = sqliteTable(
   }),
 );
 
+// 投票(poll)の選択肢
+export const pollOption = sqliteTable(
+  "poll_option",
+  {
+    id: text("id").primaryKey(),
+    postId: text("post_id")
+      .notNull()
+      .references(() => post.id, { onDelete: "cascade" }),
+    text: text("text").notNull(),
+    position: integer("position").notNull().default(0),
+    voteCount: integer("vote_count").notNull().default(0),
+  },
+  (t) => ({ postIdx: index("poll_option_post_idx").on(t.postId) }),
+);
+
+// 投票(poll)への投票（1ユーザー1票）
+export const pollVote = sqliteTable(
+  "poll_vote",
+  {
+    id: text("id").primaryKey(),
+    postId: text("post_id")
+      .notNull()
+      .references(() => post.id, { onDelete: "cascade" }),
+    optionId: text("option_id")
+      .notNull()
+      .references(() => pollOption.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  // 複数選択対応: (投稿, ユーザー, 選択肢) で一意。単一選択はアプリ側で制御。
+  (t) => ({ uniq: unique("poll_vote_uniq").on(t.postId, t.userId, t.optionId) }),
+);
+
+// 投稿の複数画像（ギャラリー）
+export const postImage = sqliteTable(
+  "post_image",
+  {
+    id: text("id").primaryKey(),
+    postId: text("post_id")
+      .notNull()
+      .references(() => post.id, { onDelete: "cascade" }),
+    imageKey: text("image_key").notNull(),
+    position: integer("position").notNull().default(0),
+  },
+  (t) => ({ postIdx: index("post_image_post_idx").on(t.postId) }),
+);
+
+// 下書き
+export const draft = sqliteTable(
+  "draft",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    communitySlug: text("community_slug"),
+    type: text("type", { enum: ["text", "link", "image", "poll"] }).notNull().default("text"),
+    title: text("title"),
+    body: text("body"),
+    url: text("url"),
+    imageKey: text("image_key"),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+    updatedAt: integer("updated_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (t) => ({
+    userIdx: index("draft_user_idx").on(t.userId),
+    typeChk: check("draft_type_chk", sql`${t.type} in ('text','link','image','poll')`),
+  }),
+);
+
+// 投稿の編集履歴（旧版スナップショット）
+export const postRevision = sqliteTable(
+  "post_revision",
+  {
+    id: text("id").primaryKey(),
+    postId: text("post_id")
+      .notNull()
+      .references(() => post.id, { onDelete: "cascade" }),
+    title: text("title"),
+    body: text("body"),
+    editedAt: integer("edited_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (t) => ({ postIdx: index("post_revision_post_idx").on(t.postId) }),
+);
+
+// コメントの編集履歴
+export const commentRevision = sqliteTable(
+  "comment_revision",
+  {
+    id: text("id").primaryKey(),
+    commentId: text("comment_id")
+      .notNull()
+      .references(() => comment.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    editedAt: integer("edited_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (t) => ({ commentIdx: index("comment_revision_comment_idx").on(t.commentId) }),
+);
+
+// モデメール（ユーザー ↔ グループのモデレーター）
+export const modmailThread = sqliteTable(
+  "modmail_thread",
+  {
+    id: text("id").primaryKey(),
+    communityId: text("community_id")
+      .notNull()
+      .references(() => community.id, { onDelete: "cascade" }),
+    userId: text("user_id") // 問い合わせたユーザー
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    subject: text("subject").notNull(),
+    lastMessageAt: integer("last_message_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (t) => ({
+    communityIdx: index("modmail_community_idx").on(t.communityId, t.lastMessageAt),
+    userIdx: index("modmail_user_idx").on(t.userId),
+  }),
+);
+
+export const modmailMessage = sqliteTable(
+  "modmail_message",
+  {
+    id: text("id").primaryKey(),
+    threadId: text("thread_id")
+      .notNull()
+      .references(() => modmailThread.id, { onDelete: "cascade" }),
+    senderId: text("sender_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    isModReply: integer("is_mod_reply", { mode: "boolean" }).notNull().default(false),
+    body: text("body").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (t) => ({ threadIdx: index("modmail_message_thread_idx").on(t.threadId, t.createdAt) }),
+);
+
+// グループWiki
+export const wikiPage = sqliteTable(
+  "wiki_page",
+  {
+    id: text("id").primaryKey(),
+    communityId: text("community_id")
+      .notNull()
+      .references(() => community.id, { onDelete: "cascade" }),
+    slug: text("slug").notNull(),
+    title: text("title").notNull(),
+    content: text("content").notNull().default(""),
+    updatedBy: text("updated_by"),
+    updatedAt: integer("updated_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (t) => ({ uniq: unique("wiki_page_uniq").on(t.communityId, t.slug) }),
+);
+
+// 二要素認証（better-auth twoFactor プラグインのスキーマ）
+export const twoFactor = sqliteTable("two_factor", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  secret: text("secret").notNull(),
+  backupCodes: text("backup_codes").notNull(),
+});
+
 // =====================================================================
 // リレーション定義 (Drizzle のリレーショナルクエリ用)
 // =====================================================================
@@ -582,3 +841,14 @@ export type CommunityRule = typeof communityRule.$inferSelect;
 export type ModLog = typeof modLog.$inferSelect;
 export type Follow = typeof follow.$inferSelect;
 export type Block = typeof block.$inferSelect;
+export type PushSubscription = typeof pushSubscription.$inferSelect;
+export type PostHide = typeof postHide.$inferSelect;
+export type PollOption = typeof pollOption.$inferSelect;
+export type PollVote = typeof pollVote.$inferSelect;
+export type PostImage = typeof postImage.$inferSelect;
+export type Draft = typeof draft.$inferSelect;
+export type PostRevision = typeof postRevision.$inferSelect;
+export type CommentRevision = typeof commentRevision.$inferSelect;
+export type ModmailThread = typeof modmailThread.$inferSelect;
+export type ModmailMessage = typeof modmailMessage.$inferSelect;
+export type WikiPage = typeof wikiPage.$inferSelect;

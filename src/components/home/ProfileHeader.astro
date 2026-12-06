@@ -21,6 +21,9 @@ interface Props {
   relation?: { isFollowing: boolean; isBlocking: boolean; canMessage: boolean } | null;
   email?: string | null;
   banner?: string | null;
+  karma?: number;
+  postKarma?: number;
+  commentKarma?: number;
 }
 const {
   username,
@@ -36,6 +39,9 @@ const {
   relation = null,
   email = null,
   banner = null,
+  karma = 0,
+  postKarma = 0,
+  commentKarma = 0,
 } = Astro.props;
 const fmt = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : `${n}`);
 ---
@@ -43,7 +49,9 @@ const fmt = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1
   <div class={`profile-cover ${banner ? "profile-cover--img" : ""}`} style={banner ? `background-image:url(${banner})` : undefined} aria-hidden="true"></div>
   <div class="profile-header__body">
     <div class="profile-header__top">
-      <Avatar src={image} name={name ?? username} size={88} />
+      <div class="profile-header__avatar">
+        <Avatar src={image} name={name ?? username} size={88} />
+      </div>
       <div class="profile-header__id">
         <h1 class="profile-header__name">{name ?? username}</h1>
         <div class="profile-header__handle">@{username} · 登録 {timeAgo(createdAt)}</div>
@@ -76,13 +84,18 @@ const fmt = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1
       </a>
       <Stat value={fmt(stats.posts)} label="投稿" />
       <Stat value={fmt(stats.comments)} label="コメント" />
+      <Stat value={fmt(karma)} label="カルマ" />
     </div>
+
+    <div class="profile-header__karma">投稿カルマ {fmt(postKarma)} · コメントカルマ {fmt(commentKarma)}</div>
   </div>
 
   <style>
     .profile-header__body { padding: 0 20px 20px; }
-    .profile-header__top { display: flex; align-items: flex-end; gap: 18px; margin-top: -40px; }
-    .profile-header__id { flex: 1; min-width: 0; padding-bottom: 4px; }
+    .profile-header__top { display: flex; align-items: flex-end; gap: 18px; margin-top: -40px; margin-bottom: 16px; }
+    .profile-header__avatar { flex: none; }
+    .profile-header__avatar :global(.avatar) { box-shadow: 0 0 0 4px var(--surface); }
+    .profile-header__id { flex: 1; min-width: 0; padding-bottom: 4px; margin-bottom: -16px; }
     .profile-header__name { margin: 0; font-size: 1.4rem; font-weight: 800; letter-spacing: -0.01em; }
     .profile-header__handle { color: var(--ink-3); font-size: 0.85rem; margin-top: 2px; }
     .profile-header__cta { padding-bottom: 6px; }
@@ -90,8 +103,16 @@ const fmt = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1
     .profile-header__stats { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line-2); max-width: 420px; }
     .profile-header__stat { display: block; border-radius: var(--r-sm); }
     .profile-header__stat:hover { background: var(--hover); text-decoration: none; }
+    .profile-header__karma { margin-top: 10px; font-size: 0.8rem; color: var(--text-3); }
     @media (max-width: 560px) {
-      .profile-header__top { flex-direction: column; align-items: flex-start; gap: 10px; }
+      .profile-header__top { flex-direction: column; align-items: flex-start; gap: 14px; margin-bottom: 0; }
+      /* 縦積み時は名前を下げる負マージンが編集ボタンを引き寄せてしまうので打ち消す */
+      .profile-header__id { margin-bottom: 0; }
+      .profile-header__cta { padding-bottom: 0; }
+      /* スタッツ: 1行目=フォロワー/フォロー中、2行目=投稿/コメント/カルマ に分ける。 */
+      .profile-header__stats { flex-wrap: wrap; row-gap: 12px; max-width: none; }
+      .profile-header__stats :global(.profile-header__stat) { flex: 0 0 50%; }
+      .profile-header__stats :global(.stat) { flex: 0 0 33.333%; border-left: none; }
     }
   </style>
 </article>

@@ -6,13 +6,18 @@ compatibility_flags = ["nodejs_compat"]
 main = "./dist/_worker.js/index.js"
 assets = { directory = "./dist", binding = "ASSETS" }
 
+# 独自ドメイン（Cloudflare Registrar で取得した clutchii.com を紐付け）
+routes = [
+  { pattern = "clutchii.com", custom_domain = true },
+]
+
 # ───────────────────────────────────────────────
 # D1 (メインDB)  ※ database_id は後で wrangler で発行して設定
 # ───────────────────────────────────────────────
 [[d1_databases]]
 binding = "DB"
 database_name = "senshin-db"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "88f16a1d-b3f5-4e1f-8b3e-a7a3b14891fe"
 migrations_dir = "migrations"
 
 # ───────────────────────────────────────────────
@@ -27,19 +32,49 @@ bucket_name = "senshin-media"
 # ───────────────────────────────────────────────
 [[kv_namespaces]]
 binding = "KV"
-id = "REPLACE_WITH_KV_NAMESPACE_ID"
+id = "ae383367d8084c76863aabcc0e395360"
 
 # Astro のセッション機能が使う KV（アダプタ既定の "SESSION" バインディング）
 [[kv_namespaces]]
 binding = "SESSION"
-id = "REPLACE_WITH_SESSION_KV_NAMESPACE_ID"
+id = "7e9eb0eb47694543a21d03be987063a6"
+
+# ───────────────────────────────────────────────
+# Rate Limiting（Cloudflare ネイティブ。KV不要・原子的・安価）
+# IP単位の全体上限。未ログインの読み取り乱打・DoS・コスト悪用を抑止する多層防御。
+# period は 10 または 60 のみ。per-colo だが乱打抑止には十分。
+# ───────────────────────────────────────────────
+[[unsafe.bindings]]
+name = "RL_PAGE"
+type = "ratelimit"
+namespace_id = "1001"
+simple = { limit = 240, period = 60 }   # SSRページ: 1IPあたり240req/分
+
+[[unsafe.bindings]]
+name = "RL_API"
+type = "ratelimit"
+namespace_id = "1002"
+simple = { limit = 600, period = 60 }   # /api 全体: 1IPあたり600req/分
+
+[[unsafe.bindings]]
+name = "RL_EXPENSIVE"
+type = "ratelimit"
+namespace_id = "1003"
+simple = { limit = 40, period = 60 }    # 高コスト操作(検索/アップロード等): 1IPあたり40req/分
 
 # ───────────────────────────────────────────────
 # 環境変数（シークレットは `wrangler secret put` で設定。ここは非シークレットの既定値）
 # ───────────────────────────────────────────────
 [vars]
-PUBLIC_APP_URL = "http://localhost:4321"
-PUBLIC_R2_PUBLIC_URL = ""            # R2 公開バケットの URL（後で設定）
-PUBLIC_TURNSTILE_SITE_KEY = ""       # Turnstile サイトキー（後で設定）
-MAIL_FROM = ""                       # 認証メール送信元（例: no-reply@yourdomain）Resendで認証済みドメイン
+PUBLIC_APP_URL = "https://clutchii.com"
+BETTER_AUTH_URL = "https://clutchii.com"
+PUBLIC_R2_PUBLIC_URL = "https://cdn.clutchii.com"  # R2 公開配信（カスタムドメイン。Worker経由を回避しコスト削減）
+PUBLIC_TURNSTILE_SITE_KEY = "0x4AAAAAAGi6ydoC_d6o3D5d"  # Turnstile サイトキー（公開キー）
+MAIL_FROM = "no-reply@clutchii.com"  # 認証メール送信元（Resendで clutchii.com 認証済み）
 # RESEND_API_KEY はシークレット → `wrangler secret put RESEND_API_KEY`
+
+# Web Push (VAPID)。`node scripts/gen-vapid.mjs` で生成済み。公開鍵は非秘密なのでここでOK。
+VAPID_SUBJECT = "mailto:admin@example.com"
+VAPID_PUBLIC_KEY = "BO9jVrk8b_jjaINAHfZGDWKgvHIaL-_gYfdt5c_0JguuMbAYOWx_tll9OC8JlVMONu7dH8Zg9MBjrmxBtG77LYg"
+PUBLIC_VAPID_PUBLIC_KEY = "BO9jVrk8b_jjaINAHfZGDWKgvHIaL-_gYfdt5c_0JguuMbAYOWx_tll9OC8JlVMONu7dH8Zg9MBjrmxBtG77LYg"
+# VAPID_PRIVATE_KEY はシークレット → `wrangler secret put VAPID_PRIVATE_KEY`（ローカルは .dev.vars）

@@ -4,7 +4,8 @@
 // メディア or リンクプレビュー or 抜粋 / 投票ピルを含むアクションバー。
 import Avatar from "../ui/Avatar.astro";
 import Icon from "../ui/Icon.astro";
-import IconButton from "../ui/IconButton.astro";
+import PostOverflowMenu from "../PostOverflowMenu.tsx";
+import PollWidget from "../PollWidget.tsx";
 import PostActionBar from "./PostActionBar.tsx";
 import CommentComposer from "./CommentComposer.astro";
 import { timeAgo, renderMarkdown } from "../../lib/utils";
@@ -20,19 +21,35 @@ interface Props {
     score: number;
     commentCount: number;
     createdAt: Date;
+    isNsfw?: boolean;
+    isSpoiler?: boolean;
+    isLocked?: boolean;
+    isPinned?: boolean;
+    editedAt?: Date | null;
+    pollExpiresAt?: Date | null;
+    pollMultiple?: boolean;
+    publishAt?: Date | null;
+    flairName?: string | null;
+    flairColor?: string | null;
+    crosspostOfId?: string | null;
     authorName: string;
+    authorImage?: string | null;
     communitySlug: string;
     communityTitle?: string;
     communityIcon?: string | null;
     userVote: number;
     userSaved?: boolean;
+    poll?: { options: { id: string; text: string; voteCount: number }[]; votedOptionIds: string[] };
+    images?: string[];
   };
   loggedIn: boolean;
   viewer?: { username: string; name?: string; image?: string | null } | null;
   showComposer?: boolean;
   detail?: boolean;   // 詳細ページ: 本文を全文表示・抜粋/コンポーザー非表示
+  isMod?: boolean;    // 詳細ページ: ⋯メニューにモデレーション操作を出す
+  isAuthor?: boolean; // 詳細ページ: ⋯メニューに削除を出す
 }
-const { post, loggedIn, viewer = null, showComposer = true, detail = false } = Astro.props;
+const { post, loggedIn, viewer = null, showComposer = true, detail = false, isMod = false, isAuthor = false } = Astro.props;
 const env = (Astro.locals as any).runtime?.env ?? {};
 const permalink = `/g/${post.communitySlug}/${post.id}`;
 const mediaUrl = post.imageKey
@@ -46,6 +63,10 @@ const bodyHtml = detail && post.type === "text" && post.body ? renderMarkdown(po
 const flair = { text: "テキスト", link: "リンク", image: "画像" }[post.type] ?? null;
 const flairIcon = { text: "comment", link: "link", image: "image" }[post.type] ?? "comment";
 const host = post.type === "link" && post.url ? (() => { try { return new URL(post.url!).hostname.replace(/^www\./, ""); } catch { return post.url; } })() : null;
+const sensitive = !!(post.isNsfw || post.isSpoiler);
+const sensitiveLabel = post.isNsfw ? "NSFW" : "ネタバレ";
+const mediaKeyUrl = (k: string) => (env.PUBLIC_R2_PUBLIC_URL ? `${env.PUBLIC_R2_PUBLIC_URL}/${k}` : `/api/media/${k}`);
+const galleryUrls = post.images && post.images.length > 1 ? post.images.map(mediaKeyUrl) : null;
 ---
 <article class="card postcard">
   <header class="postcard__head">
@@ -53,18 +74,39 @@ const host = post.type === "link" && post.url ? (() => { try { return new URL(po
     <div class="postcard__crumb u-grow u-truncate">
       <a href={`/g/${post.communitySlug}`} class="postcard__comm">g/{post.communitySlug}</a>
       <span class="postcard__dot" aria-hidden="true"></span>
-      <span class="postcard__by"><a href={`/u/${post.authorName}`}>{post.authorName}</a> · {timeAgo(post.createdAt)}</span>
+      <Avatar src={post.authorImage ?? null} name={post.authorName} size={18} href={`/u/${post.authorName}`} class="postcard__byavatar" />
+      <span class="postcard__by"><a href={`/u/${post.authorName}`}>{post.authorName}</a> · {timeAgo(post.createdAt)}{post.editedAt ? " · 編集済み" : ""}</span>
     </div>
-    <IconButton icon="more" label="投稿メニュー" size={18} />
+    <PostOverflowMenu
+      client:visible
+      postId={post.id}
+      permalink={permalink}
+      loggedIn={loggedIn}
+      isMod={isMod}
+      isAuthor={isAuthor}
+      slug={post.communitySlug}
+      initialLocked={post.isLocked}
+      initialPinned={post.isPinned}
+    />
   </header>
 
   <div class="postcard__body">
-    {flair && (
-      <span class="flair">
-        <Icon name={flairIcon} size={13} />
-        {flair}
-      </span>
-    )}
+    <div class="postcard__badges">
+      {flair && (
+        <span class="flair">
+          <Icon name={flairIcon} size={13} />
+          {flair}
+        </span>
+      )}
+      {post.flairName && (
+        <span class="flag flag--custom" style={post.flairColor ? `background:${post.flairColor}22;color:${post.flairColor}` : ""}>{post.flairName}</span>
+      )}
+      {post.isPinned && <span class="flag flag--pin">📌 固定</span>}
+      {post.isLocked && <span class="flag flag--lock">🔒 ロック</span>}
+      {post.isNsfw && <span class="flag flag--nsfw">NSFW</span>}
+      {post.isSpoiler && <span class="flag flag--spoiler">ネタバレ</span>}
+      {post.crosspostOfId && <span class="flag flag--pin">🔁 クロスポスト</span>}
+    </div>
 
     <h3 class="postcard__title">
       {post.type === "link" && post.url ? (
@@ -74,22 +116,46 @@ const host = post.type === "link" && post.url ? (() => { try { return new URL(po
       )}
     </h3>
 
-    {post.type === "image" && mediaUrl && (
-      <a class="post__media postcard__media" href={permalink}>
-        <img src={mediaUrl} alt={post.title} loading="lazy" />
-      </a>
+    {post.type === "poll" && post.poll && (
+      <PollWidget
+        client:visible
+        postId={post.id}
+        options={post.poll.options}
+        votedOptionIds={post.poll.votedOptionIds}
+        multiple={post.pollMultiple ?? false}
+        expiresAt={post.pollExpiresAt ? post.pollExpiresAt.getTime() : null}
+        loggedIn={loggedIn}
+      />
     )}
 
-    {post.type === "link" && post.url && (
-      <a class="post__link" href={post.url} target="_blank" rel="noopener noreferrer nofollow">
-        <Icon name="link" size={18} />
-        <span class="u-truncate u-grow">{host}</span>
-        <Icon name="external" size={15} />
-      </a>
-    )}
+    {sensitive && <input type="checkbox" class="reveal-cb" id={`rv-${post.id}`} aria-hidden="true" />}
+    <div class={`postcard__media-wrap ${sensitive ? "is-sensitive" : ""}`}>
+      {post.type === "image" && galleryUrls ? (
+        <div class="postcard__gallery">
+          {galleryUrls.map((src) => (
+            <a class="postcard__gallery-item" href={permalink}><img src={src} alt={post.title} loading="lazy" /></a>
+          ))}
+        </div>
+      ) : post.type === "image" && mediaUrl ? (
+        <a class="post__media postcard__media" href={permalink}>
+          <img src={mediaUrl} alt={post.title} loading="lazy" />
+        </a>
+      ) : null}
 
-    {excerpt && <p class="postcard__excerpt">{excerpt}{post.body && post.body.length > 200 ? "…" : ""}</p>}
-    {bodyHtml && <div class="prose postcard__prose" set:html={bodyHtml} />}
+      {post.type === "link" && post.url && (
+        <a class="post__link" href={post.url} target="_blank" rel="noopener noreferrer nofollow">
+          <Icon name="link" size={18} />
+          <span class="u-truncate u-grow">{host}</span>
+          <Icon name="external" size={15} />
+        </a>
+      )}
+
+      {excerpt && <p class="postcard__excerpt">{excerpt}{post.body && post.body.length > 200 ? "…" : ""}</p>}
+      {bodyHtml && <div class="prose postcard__prose" set:html={bodyHtml} />}
+    </div>
+    {sensitive && (
+      <label for={`rv-${post.id}`} class="reveal-btn">{sensitiveLabel} — タップして表示</label>
+    )}
   </div>
 
   <div class="postcard__foot">
@@ -108,7 +174,7 @@ const host = post.type === "link" && post.url ? (() => { try { return new URL(po
   {showComposer && <CommentComposer permalink={permalink} user={viewer} />}
 
   <style>
-    .postcard { padding: 0; overflow: hidden; }
+    .postcard { padding: 0; }
     .postcard__head { display: flex; align-items: center; gap: 9px; padding: 14px 16px 0; }
     .postcard__crumb { display: flex; align-items: center; gap: 7px; font-size: 0.8rem; min-width: 0; }
     .postcard__comm { font-weight: 700; color: var(--text); }
@@ -117,9 +183,10 @@ const host = post.type === "link" && post.url ? (() => { try { return new URL(po
     .postcard__by a { color: var(--text-3); }
     .postcard__by a:hover { color: var(--text); }
     .postcard__dot { width: 3px; height: 3px; border-radius: 50%; background: var(--n-400); flex: none; }
+    .postcard__head :global(.postcard__byavatar) { flex: none; }
     .postcard__head :global(.icon-btn) { margin-left: auto; }
 
-    .postcard__body { padding: 10px 16px 0; }
+    .postcard__body { padding: 10px 16px 0; overflow: hidden; }
     .postcard__title { margin: 8px 0 0; font-size: 1.12rem; font-weight: 700; line-height: 1.35; letter-spacing: -0.01em; }
     .postcard__title a { color: var(--text); }
     .postcard__title a:hover { text-decoration: none; opacity: 0.78; }
@@ -128,10 +195,27 @@ const host = post.type === "link" && post.url ? (() => { try { return new URL(po
       display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
     .postcard__prose { margin-top: 12px; }
 
+    .postcard__badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
     .flair { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px;
       background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--pill);
       font-size: 0.72rem; font-weight: 700; color: var(--text-2); letter-spacing: 0.01em; }
     .flair :global(.icon) { color: var(--text-3); }
+    .flag { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: var(--pill);
+      font-size: 0.72rem; font-weight: 700; letter-spacing: 0.01em; }
+    .flag--nsfw { background: #ffe3e3; color: #c92a2a; }
+    .flag--spoiler { background: #e9ecef; color: #495057; }
+    .flag--lock { background: #fff3bf; color: #946800; }
+    .flag--pin { background: #e3f3ff; color: #1864ab; }
+
+    /* NSFW/ネタバレ: 内容をぼかしてタップで表示（チェックボックスのみのCSS実装） */
+    .reveal-cb { position: absolute; opacity: 0; width: 0; height: 0; pointer-events: none; }
+    .postcard__media-wrap.is-sensitive { filter: blur(24px); pointer-events: none; user-select: none; transition: filter 0.15s; }
+    .reveal-cb:checked ~ .postcard__media-wrap.is-sensitive { filter: none; pointer-events: auto; user-select: auto; }
+    .reveal-btn { display: inline-block; margin-top: 12px; padding: 7px 14px; cursor: pointer;
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--pill);
+      font-size: 0.8rem; font-weight: 700; color: var(--text-2); }
+    .reveal-btn:hover { background: var(--hover); }
+    .reveal-cb:checked ~ .reveal-btn { display: none; }
 
     .postcard__foot { padding: 8px 10px 8px; }
   </style>

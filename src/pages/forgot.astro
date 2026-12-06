@@ -1,0 +1,44 @@
+---
+import Base from "../layouts/Base.astro";
+export const prerender = false;
+---
+<Base title="パスワードをお忘れですか — Clutchii">
+  <div class="auth-narrow">
+    <h1 class="auth-narrow__title">パスワードの再設定</h1>
+    <p class="muted">登録メールアドレスを入力してください。再設定用のリンクをお送りします。</p>
+    <form id="forgot-form" class="stack">
+      <label>メールアドレス</label>
+      <input type="email" name="email" required placeholder="you@example.com" />
+      <button type="submit" class="btn btn--primary">リンクを送る</button>
+      <p id="forgot-msg" class="muted" style="margin:6px 0 0"></p>
+    </form>
+    <p style="margin-top:14px"><a href="/login">ログインに戻る</a></p>
+  </div>
+
+  <style>
+    .auth-narrow { max-width: 420px; margin: 40px auto; }
+    .auth-narrow__title { font-size: 1.4rem; font-weight: 800; margin: 0 0 8px; }
+  </style>
+
+  <script is:inline>
+    document.getElementById("forgot-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const form = e.currentTarget;
+      const email = form.email.value.trim();
+      const msg = document.getElementById("forgot-msg");
+      const btn = form.querySelector("button");
+      btn.disabled = true; msg.textContent = "送信中…";
+      try {
+        await fetch("/api/auth/forget-password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, redirectTo: location.origin + "/reset" }),
+          credentials: "same-origin",
+        });
+      } catch {}
+      // メール存在の有無を漏らさないため常に同じ文言
+      msg.textContent = "メールを送信しました。受信箱をご確認ください（迷惑メールもご確認ください）。";
+      btn.disabled = false;
+    });
+  </script>
+</Base>

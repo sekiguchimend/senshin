@@ -36,6 +36,48 @@
       "when": 1795363466882,
       "tag": "0004_outstanding_iron_monger",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1795851359531,
+      "tag": "0005_stale_shooting_star",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1795856503461,
+      "tag": "0006_hesitant_earthquake",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1795857690359,
+      "tag": "0007_clammy_valeria_richards",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1795862251116,
+      "tag": "0008_clear_next_avengers",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1795958599455,
+      "tag": "0009_swift_silver_samurai",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1795968399429,
+      "tag": "0012_poll_schedule",
+      "breakpoints": true
     }
   ]
 }

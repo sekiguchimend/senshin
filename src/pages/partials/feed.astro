@@ -1,0 +1,31 @@
+---
+// 無限スクロール用のフィード部分レンダリング。FeedPostCard の HTML だけを返す。
+// 例: /partials/feed?feed=home&sort=hot&page=2
+export const partial = true;
+export const prerender = false;
+
+import { dbFromLocals, getFeed, attachVotes, attachExtras } from "../../lib/queries";
+import FeedPostCard from "../../components/home/FeedPostCard.astro";
+
+const user = Astro.locals.user as any;
+const db = dbFromLocals(Astro.locals);
+const url = new URL(Astro.request.url);
+const sort = (url.searchParams.get("sort") ?? "hot") as "hot" | "new" | "top" | "rising";
+const page = Math.min(100, Math.max(1, parseInt(url.searchParams.get("page") ?? "1", 10) || 1)); // 深いページネーション抑止（上限100）
+const limit = 20;
+const feedScope = (url.searchParams.get("feed") ?? (user ? "home" : "all")) as "home" | "all";
+
+const rawFeed = await getFeed(db, {
+  sort,
+  limit,
+  offset: (page - 1) * limit,
+  viewerId: user?.id ?? null,
+  showNsfw: !!user?.showNsfw,
+  subscribedOnly: feedScope === "home" && !!user,
+});
+const posts = await attachExtras(db, await attachVotes(db, rawFeed, user?.id ?? null), user?.id ?? null);
+const viewer = user ? { username: user.username, name: user.name, image: user.image ?? null } : null;
+---
+{posts.map((p) => (
+  <FeedPostCard post={p} loggedIn={!!user} viewer={viewer} showComposer={false} />
+))}

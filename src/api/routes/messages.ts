@@ -1,11 +1,13 @@
 import { Hono } from "hono";
-import { eq, and, or, desc, asc, sql } from "drizzle-orm";
+import { eq, and, or, desc, asc, sql, inArray } from "drizzle-orm";
 import type { AppEnv } from "../types";
 import { requireAuth } from "../middleware";
 import { user as userTable, message, conversation, block } from "../../db/schema";
 import { sendMessageSchema } from "../../lib/validation";
 import { rateLimit } from "../../lib/ratelimit";
 import { genId } from "../../lib/utils";
+import { encryptText, decryptText } from "../../lib/crypto";
+import { notify } from "../../lib/notify";
 
 // /api/messages
 const app = new Hono<AppEnv>();
@@ -58,36 +60,46 @@ app.get("/", async (c) => {
     .where(or(eq(conversation.user1Id, me.id), eq(conversation.user2Id, me.id)))
     .orderBy(desc(conversation.lastMessageAt))
     .limit(50);
+  if (!convs.length) return c.json({ conversations: [] });
 
+  const otherIds = [...new Set(convs.map((conv) => (conv.user1Id === me.id ? conv.user2Id : conv.user1Id)))];
+  const convIds = convs.map((conv) => conv.id);
+
+  // 相手ユーザー・ブロック関係・未読件数を各1クエリで一括取得（N+1回避）
+  const [users, blocks, unreadRows] = await Promise.all([
+    db
+      .select({ id: userTable.id, username: userTable.username, name: userTable.name, image: userTable.image })
+      .from(userTable)
+      .where(inArray(userTable.id, otherIds)),
+    db
+      .select({ blocker: block.blockerId, blocked: block.blockedId })
+      .from(block)
+      .where(or(eq(block.blockerId, me.id), eq(block.blockedId, me.id))),
+    db
+      .select({ conversationId: message.conversationId, n: sql<number>`count(*)` })
+      .from(message)
+      .where(and(eq(message.recipientId, me.id), eq(message.isRead, false), inArray(message.conversationId, convIds)))
+      .groupBy(message.conversationId),
+  ]);
+  const userMap = new Map(users.map((u) => [u.id, u]));
+  const blockedSet = new Set(blocks.map((b) => (b.blocker === me.id ? b.blocked : b.blocker)));
+  const unreadMap = new Map(unreadRows.map((r) => [r.conversationId, Number(r.n)]));
+
+  const encKey = (c.env as any).DM_ENCRYPTION_KEY as string | undefined;
   const items = [];
   for (const conv of convs) {
     const otherId = conv.user1Id === me.id ? conv.user2Id : conv.user1Id;
-    // ブロック関係のある相手は受信箱から除外
-    if (await eitherBlocked(db, me.id, otherId)) continue;
-    const other = await db
-      .select({ username: userTable.username, name: userTable.name, image: userTable.image })
-      .from(userTable)
-      .where(eq(userTable.id, otherId))
-      .limit(1);
-    if (!other.length) continue;
-    const unread = await db
-      .select({ n: sql<number>`count(*)` })
-      .from(message)
-      .where(
-        and(
-          eq(message.conversationId, conv.id),
-          eq(message.recipientId, me.id),
-          eq(message.isRead, false),
-        ),
-      );
+    if (blockedSet.has(otherId)) continue;
+    const other = userMap.get(otherId);
+    if (!other) continue;
     items.push({
-      username: other[0].username,
-      name: other[0].name,
-      image: other[0].image,
-      lastMessageText: conv.lastMessageText,
+      username: other.username,
+      name: other.name,
+      image: other.image,
+      lastMessageText: await decryptText(encKey, conv.lastMessageText),
       lastMessageAt: conv.lastMessageAt,
       lastFromMe: conv.lastSenderId === me.id,
-      unread: Number(unread[0]?.n ?? 0),
+      unread: unreadMap.get(conv.id) ?? 0,
     });
   }
   return c.json({ conversations: items });
@@ -124,25 +136,39 @@ app.get("/:username", async (c) => {
       .where(eq(message.conversationId, convId))
       .orderBy(asc(message.createdAt))
       .limit(200);
-
-    // 自分宛の未読を既読化
-    await db
-      .update(message)
-      .set({ isRead: true })
-      .where(
-        and(
-          eq(message.conversationId, convId),
-          eq(message.recipientId, me.id),
-          eq(message.isRead, false),
-        ),
-      );
   }
 
+  const encKey = (c.env as any).DM_ENCRYPTION_KEY as string | undefined;
+  const decrypted = await Promise.all(
+    msgs.map(async (m) => ({ ...m, body: await decryptText(encKey, m.body), fromMe: m.senderId === me.id })),
+  );
   return c.json({
     peer: { username: other.username, name: other.name, image: other.image },
     blocked,
-    messages: msgs.map((m) => ({ ...m, fromMe: m.senderId === me.id })),
+    messages: decrypted,
   });
+});
+
+// 会話の自分宛メッセージを既読化（副作用のある操作は POST に分離）
+app.post("/:username/read", async (c) => {
+  const db = c.get("db");
+  const me = c.get("user")!;
+  const other = await findUser(db, c.req.param("username"));
+  if (!other) return c.json({ error: "ユーザーが見つかりません" }, 404);
+  const [u1, u2] = pair(me.id, other.id);
+  const convRows = await db
+    .select({ id: conversation.id })
+    .from(conversation)
+    .where(and(eq(conversation.user1Id, u1), eq(conversation.user2Id, u2)))
+    .limit(1);
+  const convId = convRows[0]?.id ?? null;
+  if (convId) {
+    await db
+      .update(message)
+      .set({ isRead: true })
+      .where(and(eq(message.conversationId, convId), eq(message.recipientId, me.id), eq(message.isRead, false)));
+  }
+  return c.json({ ok: true });
 });
 
 // メッセージ送信
@@ -166,10 +192,14 @@ app.post("/:username", async (c) => {
   const rl = await rateLimit(c.env.KV, `dm:${me.id}`, 30, 60);
   if (!rl.ok) return c.json({ error: "送信が多すぎます。少し待ってください" }, 429);
 
+  // DM本文の保存時暗号化（鍵未設定なら平文のまま＝無効）。本文とプレビューを暗号化。
+  const encKey = (c.env as any).DM_ENCRYPTION_KEY as string | undefined;
+  const encBody = await encryptText(encKey, body);
+
   // 会話を取得 or 作成
   const [u1, u2] = pair(me.id, other.id);
   const now = new Date();
-  const preview = body.slice(0, 120);
+  const preview = await encryptText(encKey, body.slice(0, 120));
   const existing = await db
     .select({ id: conversation.id })
     .from(conversation)
@@ -185,14 +215,24 @@ app.post("/:username", async (c) => {
       .where(eq(conversation.id, convId));
   } else {
     convId = genId("conv");
-    await db.insert(conversation).values({
-      id: convId,
-      user1Id: u1,
-      user2Id: u2,
-      lastMessageAt: now,
-      lastMessageText: preview,
-      lastSenderId: me.id,
-    });
+    await db
+      .insert(conversation)
+      .values({
+        id: convId,
+        user1Id: u1,
+        user2Id: u2,
+        lastMessageAt: now,
+        lastMessageText: preview,
+        lastSenderId: me.id,
+      })
+      .onConflictDoNothing();
+    // 競合で挿入されなかった場合は既存会話のIDを使う（message の FK を壊さない）
+    const got = await db
+      .select({ id: conversation.id })
+      .from(conversation)
+      .where(and(eq(conversation.user1Id, u1), eq(conversation.user2Id, u2)))
+      .limit(1);
+    convId = got[0]?.id ?? convId;
   }
 
   const msgId = genId("msg");
@@ -201,9 +241,26 @@ app.post("/:username", async (c) => {
     conversationId: convId,
     senderId: me.id,
     recipientId: other.id,
-    body,
+    body: encBody,
     isRead: false,
     createdAt: now,
+  });
+
+  // DM の通知（受信箱に行＋Push）。遷移先はメッセージ画面。
+  await notify(c, {
+    recipientId: other.id,
+    actorId: me.id,
+    type: "message",
+    prefKey: "notifyMessages",
+    targetType: "message",
+    // DM本文を通知行に平文で残さない（保存時暗号化の一貫性）。Pushは配信のみで非保存。
+    excerpt: null,
+    push: {
+      title: `@${me.username} さんからメッセージ`,
+      body: body.slice(0, 140),
+      url: `/messages/${me.username}`,
+      tag: `dm-${me.id}`,
+    },
   });
 
   return c.json({

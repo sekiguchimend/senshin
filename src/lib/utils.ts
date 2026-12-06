@@ -1,5 +1,6 @@
 import { customAlphabet } from "nanoid";
 import { marked } from "marked";
+import { FilterXSS } from "xss";
 
 // URL安全なID生成（衝突しにくい12文字）
 const alphabet = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -8,6 +9,14 @@ const nano = customAlphabet(alphabet, 12);
 export function genId(prefix?: string): string {
   const id = nano();
   return prefix ? `${prefix}_${id}` : id;
+}
+
+// アップロード済み画像キーが、その利用者自身のものか検証する。
+// アップロードは `uploads/{userId}/{id}.{ext}` 形式でキーを生成するため、
+// 投稿・ストーリー作成時に他人のキー（別userIdのオブジェクト）を参照させない。
+export function ownsUploadKey(key: string | null | undefined, userId: string): boolean {
+  if (!key) return false;
+  return /^uploads\/[^/]+\/[0-9A-Za-z]+\.(jpg|jpeg|png|gif|webp)$/.test(key) && key.startsWith(`uploads/${userId}/`);
 }
 
 // Reddit風 hot スコア。スコアと経過時間から算出。
@@ -23,61 +32,59 @@ export function hotScore(score: number, createdAt: Date): number {
 
 // =====================================================================
 // Markdown サニタイズ / XSS 対策
-// marked で HTML 化した後、危険なタグ・属性を素朴に除去する。
-// （本番ではより厳密なサニタイザ導入を推奨。ここは依存を増やさない簡易版）
+// marked で HTML 化した後、実績のあるサニタイザ（js-xss）でホワイトリスト適用する。
+// 正規表現による自前サニタイズはパーサ差分で回避されうるため、トークナイズを行う
+// ライブラリに置き換えている（Cloudflare Workers で動作、DOM 非依存）。
+// URL スキーム判定は従来の強固な isDangerousUrl を流用する。
 // =====================================================================
 marked.setOptions({ gfm: true, breaks: true });
+
+// 許可タグと属性のホワイトリスト。これ以外のタグは中身テキストを残しつつ除去。
+const XSS_WHITELIST: Record<string, string[]> = {
+  p: [], br: [], strong: [], em: [], b: [], i: [], u: [], s: [], del: [],
+  ul: [], ol: [], li: [], blockquote: [], code: [], pre: [],
+  h1: [], h2: [], h3: [], h4: [], h5: [], h6: [], hr: [],
+  a: ["href", "title", "rel", "target"], img: ["src", "alt", "title"],
+  table: [], thead: [], tbody: [], tr: [], th: [], td: [],
+};
+
+const xssFilter = new FilterXSS({
+  whiteList: XSS_WHITELIST,
+  stripIgnoreTag: true, // 非許可タグは除去
+  stripIgnoreTagBody: ["script", "style"], // これらは中身ごと除去
+  allowCommentTag: false, // HTMLコメントを除去（mXSS対策）
+  // href/src の危険スキーム（javascript:, data: 等。エンティティ難読化を含む）を遮断
+  onTagAttr: (_tag, name, value) => {
+    if ((name === "href" || name === "src") && isDangerousUrl(value)) return "";
+    return undefined; // 既定処理（値のエスケープ）に委ねる
+  },
+});
+
+export function sanitizeHtml(html: string): string {
+  const out = xssFilter.process(html);
+  // 外部リンクに安全属性を付与（タブナビング/リファラ漏れ/SEO対策）
+  return out.replace(/<a\s/gi, '<a rel="noopener noreferrer nofollow" target="_blank" ');
+}
 
 export function renderMarkdown(src: string): string {
   const html = marked.parse(src, { async: false }) as string;
   return sanitizeHtml(html);
 }
 
-// 許可するタグのホワイトリスト
-const ALLOWED_TAGS = new Set([
-  "p", "br", "strong", "em", "b", "i", "u", "s", "del",
-  "ul", "ol", "li", "blockquote", "code", "pre",
-  "h1", "h2", "h3", "h4", "h5", "h6", "hr",
-  "a", "img", "table", "thead", "tbody", "tr", "th", "td",
-]);
-
-export function sanitizeHtml(html: string): string {
-  // script / style / iframe 等のブロックを中身ごと除去
-  let out = html.replace(
-    /<\s*(script|style|iframe|object|embed|form|input|textarea|link|meta)[\s\S]*?<\s*\/\s*\1\s*>/gi,
-    "",
-  );
-  // 自己完結の危険タグ
-  out = out.replace(/<\s*(script|style|iframe|object|embed|link|meta|input)[^>]*\/?>/gi, "");
-
-  // 各タグを検査し、非許可タグは除去、危険属性(on*, javascript:)を剥がす
-  out = out.replace(/<\/?([a-zA-Z0-9]+)([^>]*)>/g, (match, tagName: string, attrs: string) => {
-    const tag = tagName.toLowerCase();
-    if (!ALLOWED_TAGS.has(tag)) return "";
-
-    // 閉じタグはそのまま
-    if (match.startsWith("</")) return `</${tag}>`;
-
-    // 属性フィルタ: href/src/alt/title のみ許可し、javascript: を禁止
-    const safeAttrs: string[] = [];
-    const attrRe = /([a-zA-Z-]+)\s*=\s*("([^"]*)"|'([^']*)')/g;
-    let m: RegExpExecArray | null;
-    while ((m = attrRe.exec(attrs)) !== null) {
-      const name = m[1].toLowerCase();
-      const value = m[3] ?? m[4] ?? "";
-      if (name.startsWith("on")) continue;
-      if (!["href", "src", "alt", "title"].includes(name)) continue;
-      const v = value.trim().toLowerCase();
-      if (v.startsWith("javascript:") || v.startsWith("data:") || v.startsWith("vbscript:"))
-        continue;
-      safeAttrs.push(`${name}="${escapeHtml(value)}"`);
-    }
-    // 外部リンクは安全属性を付与
-    if (tag === "a") safeAttrs.push('rel="noopener noreferrer nofollow"', 'target="_blank"');
-    return `<${tag}${safeAttrs.length ? " " + safeAttrs.join(" ") : ""}>`;
-  });
-
-  return out;
+// URL 属性(href/src)が危険なスキームか判定する。
+// 制御文字・空白・HTMLエンティティでの難読化（例: "java\tscript:", "java&#9;script:"）を
+// 復号・除去してからスキームを検査し、http/https/mailto と相対URL・アンカーのみ許可する。
+export function isDangerousUrl(value: string): boolean {
+  let v = value
+    // 数値・16進エンティティを復号（タブ/改行の挿入による難読化を無効化）
+    .replace(/&#x([0-9a-f]+);?/gi, (_, h) => String.fromCharCode(parseInt(h, 16)))
+    .replace(/&#(\d+);?/g, (_, d) => String.fromCharCode(parseInt(d, 10)))
+    .replace(/&tab;|&newline;|&colon;/gi, " ");
+  // 制御文字・空白をすべて除去（ブラウザはスキーム解釈前にこれらを取り除くため）
+  v = v.replace(/[\x00-\x20\x7f]/g, "").toLowerCase();
+  const m = v.match(/^([a-z][a-z0-9+.-]*):/);
+  if (!m) return false; // 相対URL・アンカー・クエリなどはスキームなし→安全
+  return !["http", "https", "mailto"].includes(m[1]);
 }
 
 export function escapeHtml(s: string): string {
@@ -101,4 +108,12 @@ export function timeAgo(date: Date): string {
   const month = Math.floor(day / 30);
   if (month < 12) return `${month}ヶ月前`;
   return `${Math.floor(month / 12)}年前`;
+}
+
+// FTS5 (trigram) 用のクエリ文字列を生成。任意の部分文字列を 1 フレーズとして検索する。
+// trigram は 3 文字以上でインデックスが効くため、3 文字未満は null を返し呼び出し側でフォールバックする。
+export function ftsMatch(q: string): string | null {
+  const t = q.trim();
+  if (t.length < 3) return null;
+  return `"${t.replace(/"/g, '""')}"`;
 }

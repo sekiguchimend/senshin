@@ -1,0 +1,46 @@
+---
+import Base from "../layouts/Base.astro";
+import Breadcrumb from "../components/ui/Breadcrumb.astro";
+export const prerender = false;
+---
+<Base title="特定商取引法に基づく表記 — Clutchii">
+  <article class="legal">
+    <Breadcrumb items={[{ label: "ホーム", href: "/" }, { label: "特定商取引法に基づく表記" }]} />
+    <h1 class="legal__title">特定商取引法に基づく表記</h1>
+    <p class="legal__meta">最終更新: 2026年12月7日</p>
+    <p class="legal__note">本ページは、本サービスにおける有料サービス等の提供に関し、特定商取引法第11条に基づき表示するものです。<span class="legal__fill">【】</span> の項目は運営者が実際の情報に差し替えてください。消費者からの請求があったとき遅滞なく開示する場合は氏名・住所・電話番号の常時掲載を一部省略できますが、デジタルコンテンツ提供では原則として掲載が推奨されます。</p>
+
+    <section>
+      <dl>
+        <dt>販売事業者</dt>
+        <dd><span class="legal__fill">【運営者氏名／屋号】</span></dd>
+        <dt>運営統括責任者</dt>
+        <dd><span class="legal__fill">【氏名】</span></dd>
+        <dt>所在地</dt>
+        <dd><span class="legal__fill">【郵便番号・住所】</span></dd>
+        <dt>電話番号</dt>
+        <dd><span class="legal__fill">【電話番号】</span>（お問い合わせは原則メールにて受付）</dd>
+        <dt>メールアドレス</dt>
+        <dd><span class="legal__fill">【お問い合わせ先メールアドレス】</span></dd>
+        <dt>販売URL</dt>
+        <dd>https://clutchii.com</dd>
+        <dt>販売価格</dt>
+        <dd>各有料サービスの購入手続画面に表示する金額（消費税込）。<span class="legal__fill">【無料サービスのみの場合はその旨】</span></dd>
+        <dt>商品代金以外の必要料金</dt>
+        <dd>インターネット接続に必要な通信料等はお客様のご負担となります。</dd>
+        <dt>支払方法</dt>
+        <dd><span class="legal__fill">【クレジットカード等、決済手段を記載（決済代行を使う場合は事業者名も）】</span></dd>
+        <dt>支払時期</dt>
+        <dd><span class="legal__fill">【申込時／毎月◯日等】</span></dd>
+        <dt>役務の提供時期</dt>
+        <dd>決済完了後、直ちに利用可能となります。</dd>
+        <dt>返品・キャンセル</dt>
+        <dd>デジタルコンテンツ・役務の性質上、提供開始後の返金・キャンセルは原則としてお受けできません。<span class="legal__fill">【返金ポリシーがあれば記載】</span></dd>
+        <dt>動作環境</dt>
+        <dd>最新のモダンブラウザ（Chrome・Safari・Firefox・Edge 等）</dd>
+      </dl>
+    </section>
+
+    <p class="legal__meta">以上</p>
+  </article>
+</Base>

@@ -1,0 +1,1 @@
+CREATE INDEX `user_username_ci_idx` ON `user` ("username" collate nocase);

@@ -1,0 +1,50 @@
+---
+// グループのルール一覧（公開表示）。番号付きで、説明は開閉できる。
+interface Rule {
+  id: string;
+  title: string;
+  description?: string | null;
+}
+interface Props {
+  rules: Rule[];
+}
+const { rules } = Astro.props;
+---
+{rules.length > 0 && (
+  <section class="card about-card rules-card">
+    <h2 class="about-card__title">ルール</h2>
+    <ol class="rules-list">
+      {rules.map((r, i) => (
+        <li class="rules-item">
+          {r.description ? (
+            <details>
+              <summary>
+                <span class="rules-item__num">{i + 1}</span>
+                <span class="rules-item__title">{r.title}</span>
+              </summary>
+              <p class="rules-item__desc">{r.description}</p>
+            </details>
+          ) : (
+            <div class="rules-item__row">
+              <span class="rules-item__num">{i + 1}</span>
+              <span class="rules-item__title">{r.title}</span>
+            </div>
+          )}
+        </li>
+      ))}
+    </ol>
+  </section>
+)}
+
+<style>
+  .rules-card { padding: 16px; }
+  .about-card__title { margin: 0 0 10px; font-size: 0.95rem; font-weight: 700; }
+  .rules-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+  .rules-item { border-top: 1px solid var(--line-2); padding: 8px 0; }
+  .rules-item:first-child { border-top: none; padding-top: 0; }
+  .rules-item summary, .rules-item__row { display: flex; gap: 10px; align-items: baseline; cursor: pointer; list-style: none; }
+  .rules-item summary::-webkit-details-marker { display: none; }
+  .rules-item__num { color: var(--text-3); font-weight: 700; font-size: 0.85rem; min-width: 1.2em; }
+  .rules-item__title { font-size: 0.9rem; font-weight: 600; color: var(--text); }
+  .rules-item__desc { margin: 6px 0 0 calc(1.2em + 10px); color: var(--text-2); font-size: 0.85rem; line-height: 1.6; }
+</style>

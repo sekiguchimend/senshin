@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from "preact/hooks";
-import { ExternalLink, X, ChevronLeft } from "lucide-preact";
+import { ExternalLink, X, ChevronLeft, ArrowUp } from "lucide-preact";
 import { api } from "../lib/client";
 
 interface Conversation {
@@ -65,6 +65,7 @@ function Avatar({ src, name, size }: { src: string | null; name: string; size: n
 export default function Messenger({ initialUsername, variant = "page", onClose }: Props) {
   const routing = variant === "page"; // popup は URL を変えない
   const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [convSort, setConvSort] = useState<"recent" | "unread">("recent");
   const [active, setActive] = useState<string | null>(initialUsername);
   const [peer, setPeer] = useState<Peer | null>(null);
   const [messages, setMessages] = useState<Msg[]>([]);
@@ -75,9 +76,27 @@ export default function Messenger({ initialUsername, variant = "page", onClose }
   const [error, setError] = useState("");
 
   const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const seen = useRef<Set<string>>(new Set());
   const activeRef = useRef<string | null>(active);
   activeRef.current = active;
+
+  // 入力の内容に応じて縦幅を自動調整（複数行で伸び、上限で内部スクロール）
+  const autosize = useCallback(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
+  }, []);
+  useEffect(() => { autosize(); }, [text, active, autosize]);
+
+  // Enter=送信 / Shift+Enter=改行。IME変換中のEnterは送信しない。
+  function onComposerKeyDown(e: KeyboardEvent) {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      void send(e);
+    }
+  }
 
   const scrollToBottom = useCallback(() => {
     const el = listRef.current;
@@ -106,6 +125,8 @@ export default function Messenger({ initialUsername, variant = "page", onClose }
         setConversations((prev) =>
           prev.map((c) => (c.username === username ? { ...c, unread: 0 } : c)),
         );
+        // 既読化は副作用のため POST（GETの副作用を排除）
+        void api(`/api/messages/${encodeURIComponent(username)}/read`, { method: "POST" });
       }
       if (opts.showLoading) setLoadingThread(false);
     },
@@ -155,25 +176,65 @@ export default function Messenger({ initialUsername, variant = "page", onClose }
   }, [loadThread, routing]);
 
   useEffect(() => {
-    const id = setInterval(async () => {
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const BASE = 4000;
+    const MAX = 20000;
+    let delay = BASE;
+
+    const schedule = (d: number) => {
+      if (stopped) return;
+      timer = setTimeout(run, d);
+    };
+
+    async function run() {
+      if (stopped) return;
+      // 非表示タブでは通信しない（バックグラウンドのポーリングを止める）。復帰時に即更新。
+      if (typeof document !== "undefined" && document.hidden) {
+        schedule(MAX);
+        return;
+      }
       const username = activeRef.current;
+      let gotFresh = false;
       if (username && !blocked) {
         const { ok, data } = await api<{ messages: Msg[]; blocked: boolean }>(
           `/api/messages/${encodeURIComponent(username)}`,
         );
-        if (ok && data && activeRef.current === username) {
+        if (!stopped && ok && data && activeRef.current === username) {
           if (data.blocked) setBlocked(true);
           const fresh = (data.messages ?? []).filter((m) => !seen.current.has(m.id));
           if (fresh.length) {
+            gotFresh = true;
             fresh.forEach((m) => seen.current.add(m.id));
             setMessages((prev) => [...prev, ...fresh]);
             requestAnimationFrame(scrollToBottom);
+            // 表示中スレッドに新着が来たら既読化（相手からの受信があるときのみ）
+            if (fresh.some((m) => !m.fromMe)) {
+              void api(`/api/messages/${encodeURIComponent(username)}/read`, { method: "POST" });
+            }
           }
         }
       }
       void loadConversations();
-    }, 4000);
-    return () => clearInterval(id);
+      // 新着ありなら間隔リセット、無ければ徐々に延ばす（アイドルバックオフ: 4s→最大20s）
+      delay = gotFresh ? BASE : Math.min(MAX, Math.round(delay * 1.5));
+      schedule(delay);
+    }
+
+    // タブ復帰で即時更新＋間隔リセット（戻ってすぐ最新に）
+    const onVisible = () => {
+      if (document.hidden) return;
+      delay = BASE;
+      if (timer) clearTimeout(timer);
+      void run();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    schedule(delay);
+    return () => {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [blocked, loadConversations, scrollToBottom]);
 
   async function send(e: Event) {
@@ -218,12 +279,22 @@ export default function Messenger({ initialUsername, variant = "page", onClose }
   const peerName = peer?.name ?? peer?.username ?? active ?? "";
   const isPopup = variant === "popup";
 
+  // 会話一覧の並び替え: 新着（最終メッセージ時刻）/ 未読（未読を上に、次に新着）
+  const sortedConvs = [...conversations].sort((a, b) =>
+    convSort === "unread"
+      ? (b.unread > 0 ? 1 : 0) - (a.unread > 0 ? 1 : 0) || ms(b.lastMessageAt) - ms(a.lastMessageAt)
+      : ms(b.lastMessageAt) - ms(a.lastMessageAt),
+  );
+
   return (
     <div class={`dm-app dm-app--${variant} ${active ? "dm-app--open" : ""}`}>
       {/* 左: 会話一覧 */}
       <aside class="dm-sidebar">
         <header class="dm-sidebar__head">
-          <h1 class="dm-sidebar__title">メッセージ</h1>
+          <div class="board-sort dm-sidebar__sort" role="tablist" aria-label="会話の並び替え">
+            <button type="button" role="tab" aria-selected={convSort === "recent"} class={convSort === "recent" ? "is-active" : ""} onClick={() => setConvSort("recent")}>新着</button>
+            <button type="button" role="tab" aria-selected={convSort === "unread"} class={convSort === "unread" ? "is-active" : ""} onClick={() => setConvSort("unread")}>未読</button>
+          </div>
           {isPopup && (
             <div class="dm-chrome">
               <a href="/messages" class="dm-icon-btn" aria-label="全画面で開く" title="全画面で開く"><ExternalLink size={17} /></a>
@@ -232,13 +303,13 @@ export default function Messenger({ initialUsername, variant = "page", onClose }
           )}
         </header>
         <div class="dm-sidebar__list">
-          {conversations.length === 0 ? (
+          {sortedConvs.length === 0 ? (
             <div class="dm-sidebar__empty">
               <img class="illu" src="/illustrations/no-messages.svg" alt="" width={168} loading="lazy" />
               <p>まだ会話がありません。<br />プロフィールの「メッセージ」から始めましょう。</p>
             </div>
           ) : (
-            conversations.map((c) => (
+            sortedConvs.map((c) => (
               <button
                 key={c.username}
                 type="button"
@@ -312,17 +383,22 @@ export default function Messenger({ initialUsername, variant = "page", onClose }
             ) : (
               <form class="dm-composer" onSubmit={send}>
                 {error && <span class="error dm-composer__error">{error}</span>}
-                <div class="dm-composer__row">
-                  <input
+                <div class="dm-composer__field">
+                  <textarea
+                    ref={inputRef}
                     class="dm-composer__input"
                     value={text}
-                    onInput={(e) => setText((e.target as HTMLInputElement).value)}
+                    rows={1}
+                    onInput={(e) => setText((e.target as HTMLTextAreaElement).value)}
+                    onKeyDown={onComposerKeyDown}
                     placeholder="メッセージを入力…"
                     maxLength={4000}
                   />
-                  <button class="btn btn--primary btn--sm" type="submit" disabled={sending || !text.trim()}>
-                    送信
-                  </button>
+                  {text.trim() && (
+                    <button class="dm-composer__send" type="submit" disabled={sending} aria-label="送信">
+                      <ArrowUp size={18} />
+                    </button>
+                  )}
                 </div>
               </form>
             )}

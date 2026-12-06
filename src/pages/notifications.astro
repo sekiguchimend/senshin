@@ -1,0 +1,24 @@
+---
+import Base from "../layouts/Base.astro";
+import Breadcrumb from "../components/ui/Breadcrumb.astro";
+import NotificationsList from "../components/NotificationsList.tsx";
+export const prerender = false;
+
+const viewer = Astro.locals.user as any;
+if (!viewer) return Astro.redirect("/login");
+---
+<Base title="通知 — Clutchii">
+  <div class="notif-wrap">
+    <Breadcrumb items={[{ label: "ホーム", href: "/" }, { label: "通知" }]} />
+    <h1 class="notif-title">通知</h1>
+    <div class="card notif-card">
+      <NotificationsList client:load />
+    </div>
+  </div>
+
+  <style>
+    .notif-wrap { max-width: 680px; margin: 0 auto; }
+    .notif-title { font-size: 1.3rem; font-weight: 800; margin: 8px 0 14px; }
+    .notif-card { padding: 6px; }
+  </style>
+</Base>

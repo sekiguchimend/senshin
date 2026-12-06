@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect, useCallback } from "preact/hooks";
-import { ChevronRight, X } from "lucide-preact";
+import { ChevronRight, X, Pause, Play } from "lucide-preact";
 import { api } from "../../lib/client";
 
 interface StoryAuthor {
@@ -34,8 +34,10 @@ export default function StoryRail({ items }: Props) {
   const [viewer, setViewer] = useState<{ author: StoryAuthor; items: StoryContent[] } | null>(null);
   const [idx, setIdx] = useState(0);
   const [progress, setProgress] = useState(0);
+  const [paused, setPaused] = useState(false);
   const rafRef = useRef<number | null>(null);
   const startRef = useRef(0);
+  const progressRef = useRef(0); // 一時停止からの再開用に現在の進捗を保持
 
   function scrollRight() {
     trackRef.current?.scrollBy({ left: 240, behavior: "smooth" });
@@ -45,6 +47,8 @@ export default function StoryRail({ items }: Props) {
     setViewer(null);
     setIdx(0);
     setProgress(0);
+    progressRef.current = 0;
+    setPaused(false);
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
   }, []);
 
@@ -54,6 +58,8 @@ export default function StoryRail({ items }: Props) {
       setViewer({ author, items: data.items });
       setIdx(0);
       setProgress(0);
+      progressRef.current = 0;
+      setPaused(false);
     }
   }, []);
 
@@ -65,6 +71,7 @@ export default function StoryRail({ items }: Props) {
         return i;
       }
       setProgress(0);
+      progressRef.current = 0;
       return i + 1;
     });
   }, [viewer, close]);
@@ -72,16 +79,18 @@ export default function StoryRail({ items }: Props) {
   const prev = useCallback(() => {
     setIdx((i) => {
       setProgress(0);
+      progressRef.current = 0;
       return Math.max(0, i - 1);
     });
   }, []);
 
-  // 自動送り（progress を進める）
+  // 自動送り（progress を進める）。一時停止中は止め、再開時は現在の進捗から続ける
   useEffect(() => {
-    if (!viewer) return;
-    startRef.current = performance.now();
+    if (!viewer || paused) return;
+    startRef.current = performance.now() - progressRef.current * DURATION;
     const tick = (t: number) => {
       const p = Math.min(1, (t - startRef.current) / DURATION);
+      progressRef.current = p;
       setProgress(p);
       if (p >= 1) next();
       else rafRef.current = requestAnimationFrame(tick);
@@ -90,7 +99,7 @@ export default function StoryRail({ items }: Props) {
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
-  }, [viewer, idx, next]);
+  }, [viewer, idx, next, paused]);
 
   // キーボード操作・背面スクロールロック
   useEffect(() => {
@@ -162,6 +171,9 @@ export default function StoryRail({ items }: Props) {
                 <Avatar src={viewer.author.image} name={viewer.author.name || viewer.author.username} size={34} />
                 <span class="storyview__name">{viewer.author.isSelf ? "あなた" : viewer.author.name || viewer.author.username}</span>
               </a>
+              <button type="button" class="storyview__pause" onClick={() => setPaused((p) => !p)} aria-label={paused ? "再生" : "一時停止"}>
+                {paused ? <Play size={20} /> : <Pause size={20} />}
+              </button>
               <button type="button" class="storyview__close" onClick={close} aria-label="閉じる"><X size={22} /></button>
             </header>
 

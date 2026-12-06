@@ -17,11 +17,13 @@ const { username, name, image } = Astro.props;
     <Icon name="chevron-down" size={16} />
   </summary>
   <div class="user-menu__pop" role="menu">
-    <a href={`/u/${username}`} role="menuitem">プロフィール</a>
-    <a href="/submit" role="menuitem">投稿する</a>
+    <a href={`/u/${username}`} role="menuitem"><Icon name="users" size={17} />プロフィール</a>
+    <a href="/submit" role="menuitem"><Icon name="square-pen" size={17} />投稿する</a>
+    <a href="/notifications" role="menuitem"><Icon name="bell" size={17} />通知</a>
+    <a href="/settings" role="menuitem"><Icon name="settings" size={17} />設定</a>
     <hr class="divider" />
     <form class="logout-form" method="POST" action="/api/auth/sign-out">
-      <button type="submit" class="link-btn" role="menuitem">ログアウト</button>
+      <button type="submit" class="link-btn" role="menuitem"><Icon name="log-out" size={17} />ログアウト</button>
     </form>
   </div>
 </details>
@@ -59,9 +61,10 @@ const { username, name, image } = Astro.props;
     box-shadow: var(--shadow-md); padding: 6px; z-index: 60; display: flex; flex-direction: column; gap: 2px;
   }
   .user-menu__pop a, .user-menu__pop button {
-    display: block; width: 100%; text-align: left; padding: 9px 12px;
+    display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 9px 12px;
     border-radius: var(--radius-xs); font-size: 0.88rem; color: var(--text);
   }
+  .user-menu__pop a :global(.icon), .user-menu__pop button :global(.icon) { color: var(--text-3); flex: none; }
   .user-menu__pop a:hover, .user-menu__pop button:hover { background: var(--hover); text-decoration: none; }
   .user-menu__pop .divider { margin: 4px 0; }
   .user-menu__pop form { margin: 0; }

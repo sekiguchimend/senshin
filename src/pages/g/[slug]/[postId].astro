@@ -2,11 +2,14 @@
 import Base from "../../../layouts/Base.astro";
 import FeedPostCard from "../../../components/home/FeedPostCard.astro";
 import CommentSection from "../../../components/CommentSection.tsx";
+import RevisionHistory from "../../../components/RevisionHistory.tsx";
 import Breadcrumb from "../../../components/ui/Breadcrumb.astro";
+import { and, eq } from "drizzle-orm";
+import { communityMember, community as communityTable, user as userTable } from "../../../db/schema";
 import { dbFromLocals, getPostDetail } from "../../../lib/queries";
 export const prerender = false;
 
-const user = Astro.locals.user;
+const user = Astro.locals.user as any;
 const db = dbFromLocals(Astro.locals);
 const { slug, postId } = Astro.params;
 
@@ -14,14 +17,43 @@ const post = await getPostDetail(db, postId!, user?.id ?? null);
 if (!post || post.communitySlug !== slug) {
   return Astro.rewrite("/404");
 }
+
+// クロスポスト元
+const crosspostOrigin = post.crosspostOfId ? await getPostDetail(db, post.crosspostOfId, user?.id ?? null) : null;
+
+// モデレーター / 作者判定（操作バー用）
+let isMod = false;
+const isAuthor = !!user && user.username === post.authorName;
+if (user) {
+  const r = await db
+    .select({ role: communityMember.role })
+    .from(communityMember)
+    .innerJoin(communityTable, eq(communityMember.communityId, communityTable.id))
+    .where(and(eq(communityTable.slug, slug!), eq(communityMember.userId, user.id)))
+    .limit(1);
+  isMod = r[0]?.role === "moderator";
+  if (!isMod) {
+    const admin = await db.select({ isAdmin: userTable.isAdmin }).from(userTable).where(eq(userTable.id, user.id)).limit(1);
+    isMod = !!admin[0]?.isAdmin;
+  }
+}
 ---
-<Base title={`${post.title} — r/${post.communitySlug}`} wide>
+<Base title={`${post.title} — g/${post.communitySlug}`} wide>
   <div class="postpage">
     <Breadcrumb items={[{ label: "ホーム", href: "/" }, { label: `g/${post.communitySlug}`, href: `/g/${post.communitySlug}` }, { label: post.title }]} />
 
-    <FeedPostCard post={post} loggedIn={!!user} detail={true} showComposer={false} />
+    <FeedPostCard post={post} loggedIn={!!user} detail={true} showComposer={false} isMod={isMod} isAuthor={isAuthor} />
 
-    <div class="card postpage__comments">
+    {crosspostOrigin && (
+      <div class="crosspost-origin">
+        <div class="crosspost-origin__label">🔁 クロスポスト元</div>
+        <FeedPostCard post={crosspostOrigin} loggedIn={!!user} showComposer={false} />
+      </div>
+    )}
+
+    {post.editedAt && <RevisionHistory client:visible kind="post" id={post.id} />}
+
+    <div class="postpage__comments">
       <CommentSection
         client:load
         postId={post.id}
@@ -34,5 +66,6 @@ if (!post || post.communitySlug !== slug) {
 
   <style>
     .postpage { max-width: 1000px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+    .postpage__comments { padding: 4px 2px 0; }
   </style>
 </Base>

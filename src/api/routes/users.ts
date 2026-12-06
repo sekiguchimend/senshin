@@ -12,7 +12,9 @@ import {
 } from "../../db/schema";
 import { genId } from "../../lib/utils";
 import { z } from "zod";
-import { usernameSchema } from "../../lib/validation";
+import { usernameSchema, updateSettingsSchema } from "../../lib/validation";
+import { notify } from "../../lib/notify";
+import { rateLimit } from "../../lib/ratelimit";
 
 // /api/users
 const app = new Hono<AppEnv>();
@@ -62,6 +64,81 @@ app.patch("/me", requireAuth, async (c) => {
     .where(eq(userTable.id, me.id))
     .limit(1);
   return c.json({ ok: true, user: updated[0] });
+});
+
+// ユーザー設定（テーマ / NSFW / 通知プリファレンス）を更新
+app.patch("/me/settings", requireAuth, async (c) => {
+  const db = c.get("db");
+  const me = c.get("user")!;
+  const parsed = updateSettingsSchema.safeParse(await c.req.json().catch(() => ({})));
+  if (!parsed.success) return c.json({ error: "入力が不正です" }, 400);
+  const d = parsed.data;
+
+  const patch: Record<string, unknown> = {};
+  for (const k of [
+    "theme",
+    "showNsfw",
+    "notifyReplies",
+    "notifyFollows",
+    "notifyMentions",
+    "notifyMessages",
+  ] as const) {
+    if (d[k] !== undefined) patch[k] = d[k];
+  }
+  if (Object.keys(patch).length === 0) return c.json({ ok: true });
+
+  (patch as any).updatedAt = new Date();
+  await db.update(userTable).set(patch).where(eq(userTable.id, me.id));
+
+  const updated = await db
+    .select({
+      theme: userTable.theme,
+      showNsfw: userTable.showNsfw,
+      notifyReplies: userTable.notifyReplies,
+      notifyFollows: userTable.notifyFollows,
+      notifyMentions: userTable.notifyMentions,
+      notifyMessages: userTable.notifyMessages,
+    })
+    .from(userTable)
+    .where(eq(userTable.id, me.id))
+    .limit(1);
+  return c.json({ ok: true, settings: updated[0] });
+});
+
+// アカウント削除（本人のみ）。関連カウンタを整合させてから行を削除（cascade）する。
+app.delete("/me", requireAuth, async (c) => {
+  const db = c.get("db");
+  const me = c.get("user")!;
+
+  // 整合処理はすべて集合ベースの一括SQLで行う（投票数に比例したループを避け、
+  // Cloudflare Workers の 1リクエスト1000サブリクエスト上限に当たらないようにする）。
+  const uid = me.id;
+
+  // 1) 自分の票ぶんだけ対象のスコアを戻す（投稿・コメント）
+  await db.run(sql`UPDATE post SET score = score - COALESCE((SELECT value FROM vote WHERE vote.target_id = post.id AND vote.target_type = 'post' AND vote.user_id = ${uid}), 0) WHERE post.id IN (SELECT target_id FROM vote WHERE user_id = ${uid} AND target_type = 'post')`);
+  await db.run(sql`UPDATE comment SET score = score - COALESCE((SELECT value FROM vote WHERE vote.target_id = comment.id AND vote.target_type = 'comment' AND vote.user_id = ${uid}), 0) WHERE comment.id IN (SELECT target_id FROM vote WHERE user_id = ${uid} AND target_type = 'comment')`);
+
+  // 2) 自分の票が他者に与えたカルマを戻す（自分自身への票は除外）
+  await db.run(sql`UPDATE "user" SET post_karma = post_karma - COALESCE((SELECT SUM(v.value) FROM vote v JOIN post p ON p.id = v.target_id WHERE v.user_id = ${uid} AND v.target_type = 'post' AND p.author_id = "user".id), 0) WHERE "user".id IN (SELECT p.author_id FROM vote v JOIN post p ON p.id = v.target_id WHERE v.user_id = ${uid} AND v.target_type = 'post' AND p.author_id != ${uid})`);
+  await db.run(sql`UPDATE "user" SET comment_karma = comment_karma - COALESCE((SELECT SUM(v.value) FROM vote v JOIN comment cm ON cm.id = v.target_id WHERE v.user_id = ${uid} AND v.target_type = 'comment' AND cm.author_id = "user".id), 0) WHERE "user".id IN (SELECT cm.author_id FROM vote v JOIN comment cm ON cm.id = v.target_id WHERE v.user_id = ${uid} AND v.target_type = 'comment' AND cm.author_id != ${uid})`);
+
+  // 3) フォロー関係のカウンタを戻す
+  await db.run(sql`UPDATE "user" SET follower_count = max(follower_count - 1, 0) WHERE id IN (SELECT following_id FROM follow WHERE follower_id = ${uid})`);
+  await db.run(sql`UPDATE "user" SET following_count = max(following_count - 1, 0) WHERE id IN (SELECT follower_id FROM follow WHERE following_id = ${uid})`);
+
+  // 4) 参加グループの memberCount を戻す
+  await db.run(sql`UPDATE community SET member_count = max(member_count - 1, 0) WHERE id IN (SELECT community_id FROM community_member WHERE user_id = ${uid})`);
+
+  // 4.5) 他ユーザーが自分の投稿/コメントに付けた vote/saved/report/notification を掃除
+  //      （自分の投稿/コメントは cascade で消えるが、これらは FK が無く孤立するため明示削除）
+  await db.run(sql`DELETE FROM vote WHERE (target_type = 'post' AND target_id IN (SELECT id FROM post WHERE author_id = ${uid})) OR (target_type = 'comment' AND target_id IN (SELECT id FROM comment WHERE author_id = ${uid}))`);
+  await db.run(sql`DELETE FROM saved WHERE (target_type = 'post' AND target_id IN (SELECT id FROM post WHERE author_id = ${uid})) OR (target_type = 'comment' AND target_id IN (SELECT id FROM comment WHERE author_id = ${uid}))`);
+  await db.run(sql`DELETE FROM report WHERE (target_type = 'post' AND target_id IN (SELECT id FROM post WHERE author_id = ${uid})) OR (target_type = 'comment' AND target_id IN (SELECT id FROM comment WHERE author_id = ${uid}))`);
+  await db.run(sql`DELETE FROM notification WHERE post_id IN (SELECT id FROM post WHERE author_id = ${uid})`);
+
+  // 5) ユーザー行を削除（投稿/コメント/票/フォロー等は FK cascade で消える）
+  await db.delete(userTable).where(eq(userTable.id, me.id));
+  return c.json({ ok: true });
 });
 
 // 指定 username のユーザー行（id 含む）を取得するヘルパ
@@ -198,6 +275,8 @@ app.get("/:username/following", async (c) => {
 app.post("/:username/follow", requireAuth, async (c) => {
   const db = c.get("db");
   const me = c.get("user")!;
+  const rl = await rateLimit(c.env.KV, `follow:${me.id}`, 60, 60);
+  if (!rl.ok) return c.json({ error: "操作が多すぎます" }, 429);
   const target = await findByUsername(db, c.req.param("username"));
   if (!target) return c.json({ error: "ユーザーが見つかりません" }, 404);
   if (target.id === me.id) return c.json({ error: "自分はフォローできません" }, 400);
@@ -226,11 +305,26 @@ app.post("/:username/follow", requireAuth, async (c) => {
       .where(eq(userTable.id, target.id));
     following = false;
   } else {
-    await db.insert(follow).values({
-      id: genId("follow"),
-      followerId: me.id,
-      followingId: target.id,
-    });
+    // 競合時は no-op。実際に挿入された時だけカウンタを増やす（二重カウント防止）
+    const inserted = await db
+      .insert(follow)
+      .values({
+        id: genId("follow"),
+        followerId: me.id,
+        followingId: target.id,
+      })
+      .onConflictDoNothing()
+      .returning({ id: follow.id });
+    following = true;
+    if (!inserted.length) {
+      // すでにフォロー済み（競合）→ カウンタも通知も触らない
+      const cntDup = await db
+        .select({ followerCount: userTable.followerCount })
+        .from(userTable)
+        .where(eq(userTable.id, target.id))
+        .limit(1);
+      return c.json({ ok: true, following: true, followerCount: cntDup[0]?.followerCount ?? 0 });
+    }
     await db
       .update(userTable)
       .set({ followingCount: sql`${userTable.followingCount} + 1` })
@@ -239,7 +333,19 @@ app.post("/:username/follow", requireAuth, async (c) => {
       .update(userTable)
       .set({ followerCount: sql`${userTable.followerCount} + 1` })
       .where(eq(userTable.id, target.id));
-    following = true;
+    // フォロー通知
+    await notify(c, {
+      recipientId: target.id,
+      actorId: me.id,
+      type: "follow",
+      prefKey: "notifyFollows",
+      push: {
+        title: `@${me.username} さんがあなたをフォローしました`,
+        body: "プロフィールを見る",
+        url: `/u/${me.username}`,
+        tag: `follow-${me.id}`,
+      },
+    });
   }
 
   const cnt = await db
@@ -254,6 +360,8 @@ app.post("/:username/follow", requireAuth, async (c) => {
 app.post("/:username/block", requireAuth, async (c) => {
   const db = c.get("db");
   const me = c.get("user")!;
+  const rl = await rateLimit(c.env.KV, `block:${me.id}`, 60, 60);
+  if (!rl.ok) return c.json({ error: "操作が多すぎます" }, 429);
   const target = await findByUsername(db, c.req.param("username"));
   if (!target) return c.json({ error: "ユーザーが見つかりません" }, 404);
   if (target.id === me.id) return c.json({ error: "自分はブロックできません" }, 400);
@@ -273,7 +381,7 @@ app.post("/:username/block", requireAuth, async (c) => {
       id: genId("block"),
       blockerId: me.id,
       blockedId: target.id,
-    });
+    }).onConflictDoNothing();
     // 双方向のフォローを解除し、カウントも調整
     await removeFollowPair(db, me.id, target.id);
     blocked = true;

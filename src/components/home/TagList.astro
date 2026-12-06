@@ -1,12 +1,16 @@
 ---
-// タグ/チップのリスト。href 付きならリンク（グループ・興味）。
+// タグ/チップのリスト。href 付きならリンク（グループ・興味）。icon があればアバターを表示。
 import Tag from "../ui/Tag.astro";
-interface Item { label: string; href?: string }
-interface Props { items: Item[]; outline?: boolean }
-const { items, outline = false } = Astro.props;
+import Avatar from "../ui/Avatar.astro";
+interface Item { label: string; href?: string; icon?: string | null }
+interface Props { items: Item[]; outline?: boolean; withIcon?: boolean }
+const { items, outline = false, withIcon = false } = Astro.props;
 ---
 <div class="chip-row">
   {items.map((it) => (
-    <Tag href={it.href ?? null} outline={outline}>{it.label}</Tag>
+    <Tag href={it.href ?? null} outline={outline} class={withIcon ? "chip--withicon" : ""}>
+      {withIcon && <Avatar src={it.icon ?? null} name={it.label.replace(/^g\//, "")} size={18} square class="chip__ava" />}
+      {it.label}
+    </Tag>
   ))}
 </div>

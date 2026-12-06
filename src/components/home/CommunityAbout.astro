@@ -32,7 +32,7 @@ const created = `${createdAt.getFullYear()}年${createdAt.getMonth() + 1}月${cr
 
   {loggedIn && (
     <div class="about__cta">
-      <LinkButton href={`/submit?r=${slug}`} block>投稿を作成</LinkButton>
+      <LinkButton href={`/submit?r=${slug}`} size="sm" block>投稿を作成</LinkButton>
     </div>
   )}
 
@@ -45,6 +45,6 @@ const created = `${createdAt.getFullYear()}年${createdAt.getMonth() + 1}月${cr
     .about__stats dd { margin: 3px 0 0; font-size: 1rem; font-weight: 800; letter-spacing: -0.02em; }
     .about__created { display: flex; align-items: center; gap: 5px; font-size: 0.82rem; font-weight: 600; }
     .about__created :global(.icon) { color: var(--text-3); }
-    .about__cta { margin-top: 16px; }
+    .about__cta { margin-top: 12px; }
   </style>
 </Panel>
