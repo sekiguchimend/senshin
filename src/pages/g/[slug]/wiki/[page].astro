@@ -1,0 +1,45 @@
+---
+import Base from "../../../../layouts/Base.astro";
+import Breadcrumb from "../../../../components/ui/Breadcrumb.astro";
+import WikiEditor from "../../../../components/WikiEditor.tsx";
+import { and, eq } from "drizzle-orm";
+import { communityMember, wikiPage, user as userTable } from "../../../../db/schema";
+import { dbFromLocals, getCommunityBySlug } from "../../../../lib/queries";
+import { renderMarkdown } from "../../../../lib/utils";
+export const prerender = false;
+
+const user = Astro.locals.user as any;
+const db = dbFromLocals(Astro.locals);
+const { slug, page } = Astro.params;
+const cm = await getCommunityBySlug(db, slug!);
+if (!cm) return Astro.rewrite("/404");
+
+let isMod = false;
+if (user) {
+  const m = await db.select({ role: communityMember.role }).from(communityMember)
+    .where(and(eq(communityMember.communityId, cm.id), eq(communityMember.userId, user.id))).limit(1);
+  isMod = m[0]?.role === "moderator";
+  if (!isMod) { const a = await db.select({ isAdmin: userTable.isAdmin }).from(userTable).where(eq(userTable.id, user.id)).limit(1); isMod = !!a[0]?.isAdmin; }
+}
+
+const rows = await db.select().from(wikiPage).where(and(eq(wikiPage.communityId, cm.id), eq(wikiPage.slug, page!))).limit(1);
+const wp = rows[0] ?? null;
+const html = wp ? renderMarkdown(wp.content) : null;
+---
+<Base title={`${wp?.title ?? page} — g/${cm.slug} Wiki`}>
+  <div class="wiki-wrap">
+    <Breadcrumb items={[{ label: "ホーム", href: "/" }, { label: `g/${cm.slug}`, href: `/g/${cm.slug}` }, { label: "Wiki", href: `/g/${cm.slug}/wiki` }, { label: wp?.title ?? page! }]} />
+    <div class="wiki-head">
+      <h1 class="wiki-h1">{wp?.title ?? page}</h1>
+      {isMod && <WikiEditor client:load slug={cm.slug} page={page!} initialTitle={wp?.title ?? page!} initialContent={wp?.content ?? ""} />}
+    </div>
+    {html ? <article class="prose card" style="padding:18px" set:html={html} /> : (
+      <p class="muted">このページはまだありません。{isMod ? "「編集」から作成できます。" : ""}</p>
+    )}
+  </div>
+  <style>
+    .wiki-wrap { max-width: 760px; margin: 0 auto; }
+    .wiki-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0 14px; }
+    .wiki-h1 { font-size: 1.3rem; font-weight: 800; margin: 0; }
+  </style>
+</Base>

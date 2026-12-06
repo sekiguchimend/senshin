@@ -1,18 +1,31 @@
 import { useState, useEffect, useCallback } from "preact/hooks";
-import { ArrowBigUp, ArrowBigDown, MessageSquare, Minus, Plus } from "lucide-preact";
+import { ArrowBigUp, ArrowBigDown, MessageSquare, Minus, Plus, MoreHorizontal, Pencil, Trash2, Flag } from "lucide-preact";
 import { api } from "../lib/client";
+import ConfirmModal from "./ui/ConfirmModal";
+
+const REPORT_REASONS = ["スパム", "ハラスメント・いやがらせ", "不適切なコンテンツ", "その他"];
 
 interface CommentNode {
   id: string;
   authorId: string;
   authorName: string;
+  authorImage: string | null;
   body: string;
   score: number;
+  up: number;
+  down: number;
   userVote: number;
   isDeleted: boolean;
-  createdAt: number;
+  createdAt: number | string;
   parentId: string | null;
   replies: CommentNode[];
+}
+
+// createdAt は API では Date の ISO 文字列になる場合があるため、ms に正規化する
+function toMs(ts: number | string): number {
+  if (typeof ts === "number") return ts < 1e12 ? ts * 1000 : ts;
+  const n = Date.parse(ts);
+  return Number.isNaN(n) ? 0 : n;
 }
 
 interface Props {
@@ -23,8 +36,8 @@ interface Props {
 }
 
 // epoch(秒/ミリ秒どちらでも) → 相対時刻（utils を import せず軽量化）
-function ago(ts: number): string {
-  const ms = ts < 1e12 ? ts * 1000 : ts;
+function ago(ts: number | string): string {
+  const ms = toMs(ts);
   const sec = Math.floor((Date.now() - ms) / 1000);
   if (sec < 60) return `${Math.max(sec, 0)}秒前`;
   const m = Math.floor(sec / 60);
@@ -44,11 +57,40 @@ function countReplies(n: CommentNode): number {
   return c;
 }
 
-function sortTree(nodes: CommentNode[], sort: "best" | "new"): CommentNode[] {
+type CommentSort = "best" | "new" | "top" | "controversial";
+
+// 人気順(best): Wilson スコア下限。賛成比率を票数で信頼区間補正（少数票の高評価を過大評価しない）。
+// Reddit の "best" と同じ考え方。z=1.281551565545 は信頼度80%。
+function wilson(up: number, down: number): number {
+  const n = up + down;
+  if (n === 0) return 0;
+  const z = 1.281551565545;
+  const p = up / n;
+  const z2 = z * z;
+  return (p + z2 / (2 * n) - z * Math.sqrt((p * (1 - p) + z2 / (4 * n)) / n)) / (1 + z2 / n);
+}
+
+// 物議(controversial): 賛否が両方多く、かつ均衡しているほど高い。Reddit の controversy と同式。
+// magnitude^balance（balance は少数側/多数側の比）。片側しか無ければ 0。
+function controversy(up: number, down: number): number {
+  if (up <= 0 || down <= 0) return 0;
+  const magnitude = up + down;
+  const balance = up > down ? down / up : up / down;
+  return Math.pow(magnitude, balance);
+}
+
+function sortTree(nodes: CommentNode[], sort: CommentSort): CommentNode[] {
   const cmp =
     sort === "new"
-      ? (a: CommentNode, b: CommentNode) => b.createdAt - a.createdAt
-      : (a: CommentNode, b: CommentNode) => b.score - a.score;
+      ? (a: CommentNode, b: CommentNode) => toMs(b.createdAt) - toMs(a.createdAt)
+      : sort === "controversial"
+        ? (a: CommentNode, b: CommentNode) =>
+            controversy(b.up, b.down) - controversy(a.up, a.down) || toMs(b.createdAt) - toMs(a.createdAt)
+        : sort === "top"
+          ? // トップ: 総得票（up - down）が高い順
+            (a: CommentNode, b: CommentNode) => (b.up - b.down) - (a.up - a.down) || toMs(b.createdAt) - toMs(a.createdAt)
+          : // 人気順(best): Wilson スコア順
+            (a: CommentNode, b: CommentNode) => wilson(b.up, b.down) - wilson(a.up, a.down) || toMs(b.createdAt) - toMs(a.createdAt);
   const rec = (list: CommentNode[]): CommentNode[] =>
     [...list].sort(cmp).map((n) => ({ ...n, replies: rec(n.replies ?? []) }));
   return rec(nodes);
@@ -57,14 +99,12 @@ function sortTree(nodes: CommentNode[], sort: "best" | "new"): CommentNode[] {
 export default function CommentSection({ postId, loggedIn, currentUserId, opAuthorName = null }: Props) {
   const [comments, setComments] = useState<CommentNode[]>([]);
   const [loading, setLoading] = useState(true);
-  const [total, setTotal] = useState(0);
-  const [sort, setSort] = useState<"best" | "new">("best");
+  const [sort, setSort] = useState<CommentSort>("best");
 
   const load = useCallback(async () => {
     const { data } = await api(`/api/posts/${postId}/comments`);
     if (data?.comments) {
       setComments(data.comments);
-      setTotal(data.total ?? 0);
     }
     setLoading(false);
   }, [postId]);
@@ -76,11 +116,10 @@ export default function CommentSection({ postId, loggedIn, currentUserId, opAuth
   const sorted = sortTree(comments, sort);
 
   return (
-    <section class="comments">
+    <section class="comments" id="comments">
       <div class="comments__head">
-        <h2 class="comments__title">{total} コメント</h2>
         <div class="comments__sort" role="tablist" aria-label="並び替え">
-          {(["best", "new"] as const).map((s) => (
+          {(["best", "top", "new", "controversial"] as const).map((s) => (
             <button
               key={s}
               type="button"
@@ -88,7 +127,7 @@ export default function CommentSection({ postId, loggedIn, currentUserId, opAuth
               aria-pressed={sort === s}
               onClick={() => setSort(s)}
             >
-              {s === "best" ? "人気順" : "新着順"}
+              {s === "best" ? "人気順" : s === "top" ? "トップ" : s === "new" ? "新着順" : "物議"}
             </button>
           ))}
         </div>
@@ -144,13 +183,22 @@ function CommentItem({
   const [replying, setReplying] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editBody, setEditBody] = useState(node.body);
+  const [confirmDel, setConfirmDel] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [reporting, setReporting] = useState(false);
+  const [reported, setReported] = useState(false);
   const isAuthor = !!currentUserId && currentUserId === node.authorId;
   const isOP = !!opAuthorName && node.authorName === opAuthorName;
   const replyCount = countReplies(node);
 
   async function remove() {
-    if (!confirm("このコメントを削除しますか?")) return;
+    setDeleting(true);
     await api(`/api/comments/${node.id}`, { method: "DELETE" });
+    setDeleting(false);
+    setConfirmDel(false);
     onChanged();
   }
   async function saveEdit() {
@@ -162,6 +210,17 @@ function CommentItem({
       setEditing(false);
       onChanged();
     }
+  }
+  async function submitReport() {
+    if (!reason) return;
+    setReporting(true);
+    await api("/api/reports", {
+      method: "POST",
+      body: JSON.stringify({ targetType: "comment", targetId: node.id, reason }),
+    });
+    setReporting(false);
+    setReportOpen(false);
+    setReported(true);
   }
 
   return (
@@ -185,6 +244,11 @@ function CommentItem({
 
       <div class="c-main">
         <div class="c-head">
+          <a href={`/u/${node.authorName}`} class="c-avatar avatar" aria-label={node.authorName}>
+            {node.authorImage
+              ? <img src={node.authorImage} alt="" loading="lazy" />
+              : <span aria-hidden="true">{(node.authorName || "?").charAt(0)}</span>}
+          </a>
           <a href={`/u/${node.authorName}`} class="c-author">
             {node.authorName}
           </a>
@@ -218,13 +282,34 @@ function CommentItem({
                     <MessageSquare size={15} /> 返信
                   </button>
                 )}
-                {isAuthor && (
-                  <>
-                    <button type="button" class="c-action" onClick={() => setEditing((v) => !v)}>編集</button>
-                    <button type="button" class="c-action" onClick={remove}>削除</button>
-                  </>
+                {(isAuthor || (loggedIn && !isAuthor)) && (
+                  <div class="ovmenu c-menu">
+                    <button
+                      type="button"
+                      class="c-action c-action--icon"
+                      aria-label="コメントメニュー"
+                      onClick={() => setMenuOpen((o) => !o)}
+                      onBlur={() => setTimeout(() => setMenuOpen(false), 150)}
+                    >
+                      <MoreHorizontal size={16} />
+                    </button>
+                    {menuOpen && (
+                      <div class="ovmenu__pop" role="menu">
+                        {isAuthor && (
+                          <>
+                            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { setMenuOpen(false); setEditing(true); }}><Pencil size={16} />編集</button>
+                            <button type="button" class="ovmenu__danger" onMouseDown={(e) => e.preventDefault()} onClick={() => { setMenuOpen(false); setConfirmDel(true); }}><Trash2 size={16} />削除</button>
+                          </>
+                        )}
+                        {loggedIn && !isAuthor && (
+                          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { setMenuOpen(false); setReportOpen(true); }} disabled={reported}>
+                            <Flag size={16} />{reported ? "通報済み" : "通報"}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 )}
-                {loggedIn && <ReportButton targetType="comment" targetId={node.id} />}
               </div>
             )}
 
@@ -258,6 +343,38 @@ function CommentItem({
           </>
         )}
       </div>
+
+      <ConfirmModal
+        open={confirmDel}
+        title="コメントを削除"
+        message="このコメントを削除しますか？この操作は取り消せません。"
+        confirmLabel="削除する"
+        danger
+        busy={deleting}
+        onConfirm={remove}
+        onCancel={() => setConfirmDel(false)}
+      />
+
+      <ConfirmModal
+        open={reportOpen}
+        title="コメントを通報"
+        confirmLabel="通報する"
+        danger
+        busy={reporting}
+        confirmDisabled={!reason}
+        onConfirm={submitReport}
+        onCancel={() => setReportOpen(false)}
+      >
+        <p class="cmodal__msg">通報の理由を選択してください。</p>
+        <div class="cmodal__reasons">
+          {REPORT_REASONS.map((r) => (
+            <label key={r} class={`cmodal__reason ${reason === r ? "is-active" : ""}`}>
+              <input type="radio" name={`report-${node.id}`} value={r} checked={reason === r} onChange={() => setReason(r)} />
+              <span>{r}</span>
+            </label>
+          ))}
+        </div>
+      </ConfirmModal>
     </div>
   );
 }
@@ -332,6 +449,8 @@ function CommentForm({
   const [body, setBody] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // 返信フォームは最初から展開。トップのフォームはフォーカスで展開（1行→2行）。
+  const [expanded, setExpanded] = useState(!!parentId);
 
   async function submit(e: Event) {
     e.preventDefault();
@@ -345,46 +464,39 @@ function CommentForm({
     setBusy(false);
     if (ok) {
       setBody("");
+      if (!parentId) setExpanded(false);
       onPosted();
     } else {
       setError(data?.error ?? "投稿に失敗しました");
     }
   }
 
+  function cancel() {
+    setBody("");
+    setError("");
+    setExpanded(false);
+    onCancel?.();
+  }
+
   return (
-    <form class={`c-form ${primary ? "c-form--primary" : ""}`} onSubmit={submit}>
+    <form class={`c-form ${primary ? "c-form--primary" : ""} ${expanded ? "is-expanded" : ""}`} onSubmit={submit}>
       <textarea
+        class="c-form__input"
         value={body}
         placeholder={parentId ? "返信を書く…" : "考えを共有しましょう…"}
+        onFocus={() => setExpanded(true)}
         onInput={(e) => setBody((e.target as HTMLTextAreaElement).value)}
       />
-      {error && <span class="error">{error}</span>}
-      <div class="c-form__actions">
-        {onCancel && (
-          <button type="button" class="btn btn--sm btn--ghost" onClick={onCancel}>キャンセル</button>
-        )}
-        <button class="btn btn--sm btn--primary" type="submit" disabled={busy || !body.trim()}>
-          {busy ? "送信中…" : parentId ? "返信" : "コメント"}
-        </button>
-      </div>
+      {error && <span class="error c-form__error">{error}</span>}
+      {(expanded || body.trim()) && (
+        <div class="c-form__actions">
+          <button type="button" class="btn btn--sm btn--ghost" onClick={cancel}>キャンセル</button>
+          <button class="btn btn--sm btn--primary" type="submit" disabled={busy || !body.trim()}>
+            {busy ? "送信中…" : parentId ? "返信" : "コメント"}
+          </button>
+        </div>
+      )}
     </form>
   );
 }
 
-function ReportButton({ targetType, targetId }: { targetType: "post" | "comment"; targetId: string }) {
-  const [done, setDone] = useState(false);
-  async function report() {
-    const reason = prompt("通報理由を入力してください");
-    if (!reason) return;
-    await api("/api/reports", {
-      method: "POST",
-      body: JSON.stringify({ targetType, targetId, reason }),
-    });
-    setDone(true);
-  }
-  return (
-    <button type="button" class="c-action" onClick={report} disabled={done}>
-      {done ? "通報済み" : "通報"}
-    </button>
-  );
-}

@@ -4,23 +4,27 @@ import AuthForm from "../components/AuthForm.tsx";
 import AuthArt from "../components/home/AuthArt.astro";
 export const prerender = false;
 if (Astro.locals.user) return Astro.redirect("/");
+const env = (Astro.locals as any).runtime?.env ?? {};
+const providers = [
+  env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET ? "google" : null,
+  env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET ? "github" : null,
+].filter(Boolean) as string[];
 ---
-<Base title="新規登録 — cluchii">
+<Base title="新規登録 — Clutchii">
   <div class="auth-shell">
     <aside class="auth-aside">
-      <AuthArt size={300} alt="cluchii に参加しよう" />
-      <h2 class="auth-aside__title">cluchii に参加しよう</h2>
-      <p class="auth-aside__sub">アカウントを作って投稿・コメント・投票を始めよう。</p>
-      <div class="auth-bars" aria-hidden="true">
-        <span class="auth-bar is-on"></span>
-        <span class="auth-bar"></span>
-        <span class="auth-bar"></span>
-      </div>
+      <AuthArt size={300} alt="Clutchii に参加しよう" />
+      <h2 class="auth-aside__title">Clutchii に参加しよう</h2>
+      <p class="auth-aside__sub">アカウントを作って<wbr />投稿・<wbr />コメント・<wbr />投票を始めよう。</p>
     </aside>
 
     <section class="auth-main">
       <h1 class="auth-h">Sign up</h1>
-      <AuthForm client:load mode="register" />
+      <AuthForm client:load mode="register" providers={providers} turnstileSiteKey={env.PUBLIC_TURNSTILE_SITE_KEY ?? ""} />
+
+      <p class="auth-consent">
+        登録することで、<a href="/terms">利用規約</a>および<a href="/privacy">プライバシーポリシー</a>に同意したものとみなされます。
+      </p>
 
       <div class="auth-or"><span>または</span></div>
 

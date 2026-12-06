@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { AppEnv } from "../types";
 import { requireAuth } from "../middleware";
 import { user as userTable, storyItem } from "../../db/schema";
-import { genId } from "../../lib/utils";
+import { genId, ownsUploadKey } from "../../lib/utils";
 
 // /api/stories : ハイライト（固定投稿・ストーリー）の作成/削除/取得
 const app = new Hono<AppEnv>();
@@ -30,6 +30,8 @@ app.post("/", requireAuth, async (c) => {
   const imageKey = parsed.data.imageKey?.trim() || null;
   const caption = parsed.data.caption?.trim() || null;
   if (!imageKey && !caption) return c.json({ error: "画像かテキストが必要です" }, 400);
+  // 画像キーは自分がアップロードしたものに限定
+  if (imageKey && !ownsUploadKey(imageKey, me.id)) return c.json({ error: "画像が不正です" }, 400);
 
   // 上限: 1人20件
   const countRows = await db

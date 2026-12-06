@@ -1,5 +1,6 @@
 ---
 // 急上昇の投稿リスト（右カラム）。順位 + タイトル（遷移リンク）+ メタ。
+import Icon from "../ui/Icon.astro";
 interface Item {
   id: string;
   title: string;
@@ -16,9 +17,12 @@ const { items } = Astro.props;
       <span class="titem__rank">{i + 1}</span>
       <div class="titem__main">
         <a class="titem__title" href={`/g/${it.communitySlug}/${it.id}`}>{it.title}</a>
-        <div class="titem__meta">g/{it.communitySlug} · {it.score} スコア · 💬 {it.commentCount}</div>
+        <div class="titem__meta">g/{it.communitySlug} · {it.score} スコア · <Icon name="message-square" size={13} class="titem__cicon" />{it.commentCount}</div>
       </div>
     </div>
   ))}
   {items.length === 0 && <p class="muted" style="margin:4px 0">まだ投稿がありません。</p>}
 </div>
+<style>
+  .titem__meta :global(.titem__cicon) { vertical-align: -2px; margin-right: 2px; }
+</style>

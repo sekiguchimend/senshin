@@ -1,11 +1,12 @@
 import { useState, useRef } from "preact/hooks";
-import { Camera, Loader2 } from "lucide-preact";
+import { Camera, Loader2, Globe, Lock } from "lucide-preact";
 import { api } from "../lib/client";
 
 export default function CommunityForm() {
   const [slug, setSlug] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [visibility, setVisibility] = useState<"public" | "private">("public");
   const [icon, setIcon] = useState<string | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
   const [iconUploading, setIconUploading] = useState(false);
@@ -58,6 +59,7 @@ export default function CommunityForm() {
         description: description || undefined,
         iconImage: icon,
         bannerImage: banner,
+        visibility,
       }),
     });
     setBusy(false);
@@ -107,6 +109,27 @@ export default function CommunityForm() {
         onInput={(e) => setDescription((e.target as HTMLTextAreaElement).value)}
         maxLength={500}
       />
+
+      <label>公開範囲</label>
+      <div class="cform__vis">
+        <button
+          type="button"
+          class={`cform__visopt${visibility === "public" ? " is-active" : ""}`}
+          onClick={() => setVisibility("public")}
+          aria-pressed={visibility === "public"}
+        >
+          <Globe size={15} /> 公開
+        </button>
+        <button
+          type="button"
+          class={`cform__visopt${visibility === "private" ? " is-active" : ""}`}
+          onClick={() => setVisibility("private")}
+          aria-pressed={visibility === "private"}
+        >
+          <Lock size={15} /> メンバー限定
+        </button>
+      </div>
+
       {error && <span class="error">{error}</span>}
       <div>
         <button class="btn btn--primary btn--sm" type="submit" disabled={busy || iconUploading || bannerUploading}>
@@ -137,6 +160,17 @@ export default function CommunityForm() {
         }
         .cform__spin { animation: cform-spin 0.8s linear infinite; }
         @keyframes cform-spin { to { transform: rotate(360deg); } }
+        .cform__vis { display: flex; flex-direction: row; gap: 8px; }
+        .cform__visopt {
+          display: inline-flex; align-items: center; gap: 6px;
+          padding: 7px 12px; border: 1px solid var(--border); border-radius: var(--r-md);
+          background: var(--surface); cursor: pointer; color: var(--text);
+          font-size: 0.85rem; font-weight: 600;
+        }
+        .cform__visopt:hover { background: var(--hover); }
+        .cform__visopt.is-active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+        .cform__visopt > svg { flex: none; color: var(--text-3); }
+        .cform__visopt.is-active > svg { color: var(--accent); }
       `}</style>
     </form>
   );

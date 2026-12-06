@@ -12,6 +12,7 @@ export default function MessagesNav({ active = false }: { active?: boolean }) {
   useEffect(() => {
     let alive = true;
     const tick = async () => {
+      if (document.hidden) return; // 非表示タブではポーリングしない（復帰時にfocusで更新）
       const { ok, data } = await api("/api/messages/unread-count");
       if (alive && ok) setCount(Number(data?.count ?? 0));
     };

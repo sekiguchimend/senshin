@@ -6,9 +6,11 @@ interface Props {
   slug: string;
   initialJoined: boolean;
   loggedIn: boolean;
+  // 参加成功時にページを再読み込みする（非公開グループのゲートで投稿を表示するため）
+  reloadOnJoin?: boolean;
 }
 
-export default function JoinButton({ slug, initialJoined, loggedIn }: Props) {
+export default function JoinButton({ slug, initialJoined, loggedIn, reloadOnJoin = false }: Props) {
   const [joined, setJoined] = useState(initialJoined);
   const [busy, setBusy] = useState(false);
 
@@ -20,7 +22,13 @@ export default function JoinButton({ slug, initialJoined, loggedIn }: Props) {
     setBusy(true);
     const action = joined ? "leave" : "join";
     const { ok } = await api(`/api/communities/${slug}/${action}`, { method: "POST" });
-    if (ok) setJoined(!joined);
+    if (ok) {
+      if (reloadOnJoin && action === "join") {
+        window.location.reload();
+        return;
+      }
+      setJoined(!joined);
+    }
     setBusy(false);
   }
 

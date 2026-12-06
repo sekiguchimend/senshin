@@ -1,15 +1,67 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { eq } from "drizzle-orm";
 import { createDb, schema } from "../db";
-import { sendVerificationMail } from "./email";
+import { sendVerificationMail, sendResetMail } from "./email";
+
+// 設定済みのソーシャルプロバイダ（環境変数がある場合のみ有効化）
+function socialProvidersFrom(env: CloudflareEnv) {
+  const providers: Record<string, { clientId: string; clientSecret: string }> = {};
+  if (env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) {
+    providers.google = { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET };
+  }
+  if (env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET) {
+    providers.github = { clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET };
+  }
+  return providers;
+}
+
+// メールのローカル部からユーザー名候補を作る（ソーシャルログインで username 未指定のとき）
+function usernameFromEmail(email: string): string {
+  const base = (email.split("@")[0] || "user").replace(/[^a-zA-Z0-9_]/g, "").slice(0, 14) || "user";
+  const suffix = Math.abs(hashStr(email)).toString(36).slice(0, 5);
+  return `${base}_${suffix}`;
+}
+function hashStr(s: string): number {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+  return h;
+}
 
 // Better Auth インスタンスをリクエストごとに生成する。
 // Cloudflare Workers では D1/シークレットがリクエストスコープの env から来るため、
 // モジュールトップでシングルトンにできない。
 export function createAuth(env: CloudflareEnv) {
   const db = createDb(env.DB);
+  const socialProviders = socialProvidersFrom(env);
+  // メール送信（Resend）が構成済みか。未設定ならメール認証を要求しない。
+  const emailConfigured = !!((env as any).RESEND_API_KEY && (env as any).MAIL_FROM);
 
   return betterAuth({
+    ...(Object.keys(socialProviders).length ? { socialProviders } : {}),
+    databaseHooks: {
+      user: {
+        create: {
+          // ソーシャルログイン等で username が無い場合はメールから自動生成する。
+          // 衝突したらサフィックスを付けて一意になるまで採番（登録失敗を防ぐ）。
+          before: async (u: any) => {
+            if (u.username) return { data: u };
+            const base = usernameFromEmail(u.email ?? "user@local");
+            let candidate = base;
+            for (let i = 1; i <= 50; i++) {
+              const exists = await db
+                .select({ id: schema.user.id })
+                .from(schema.user)
+                .where(eq(schema.user.username, candidate))
+                .limit(1);
+              if (!exists.length) break;
+              candidate = base.slice(0, 14) + i;
+            }
+            return { data: { ...u, username: candidate } };
+          },
+        },
+      },
+    },
     secret: env.BETTER_AUTH_SECRET,
     baseURL: env.BETTER_AUTH_URL || env.PUBLIC_APP_URL,
     database: drizzleAdapter(db, {
@@ -23,13 +75,22 @@ export function createAuth(env: CloudflareEnv) {
     }),
     emailAndPassword: {
       enabled: true,
-      // メール認証必須（未認証はログイン不可）
-      requireEmailVerification: true,
+      // メール送信（Resend）が設定済みのときのみメール認証を必須にする。
+      // 未設定の環境では認証メールを送れず詰むため、登録時に即ログインさせる。
+      requireEmailVerification: emailConfigured,
       minPasswordLength: 8,
+      // パスワードリセット（忘れた場合）: リセットリンクをメール送信
+      sendResetPassword: async ({ user, url }: { user: { email: string }; url: string }) => {
+        await sendResetMail(env, user.email, url);
+      },
+      // リセット完了時に当該ユーザーの既存セッションを全て失効（盗まれたセッション対策）
+      onPasswordReset: async ({ user }: { user: { id: string } }) => {
+        await db.delete(schema.session).where(eq(schema.session.userId, user.id));
+      },
     },
-    // メールアドレス確認（Cloudflare Email Sending で送信）
+    // メールアドレス確認（Resend で送信。未設定時は送らない）
     emailVerification: {
-      sendOnSignUp: true,
+      sendOnSignUp: emailConfigured,
       autoSignInAfterVerification: true,
       sendVerificationEmail: async ({ user, url }) => {
         await sendVerificationMail(env, user.email, url);
@@ -40,7 +101,9 @@ export function createAuth(env: CloudflareEnv) {
       additionalFields: {
         username: {
           type: "string",
-          required: true,
+          // ソーシャルログインでは未指定のことがあるため false（メール登録はフォームで必須）。
+          // 未指定時は databaseHooks でメールから自動生成する。
+          required: false,
           input: true,
         },
         bio: {

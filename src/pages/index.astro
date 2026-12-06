@@ -6,10 +6,10 @@ import {
   attachVotes,
   getAllCommunities,
   getUserStats,
-  getUserRecentPosts,
   getUserCommunities,
   getActiveAuthors,
   getStoryAuthors,
+  attachExtras,
 } from "../lib/queries";
 
 import Panel from "../components/ui/Panel.astro";
@@ -21,7 +21,6 @@ import LinkButton from "../components/ui/LinkButton.astro";
 import ProfileCard from "../components/home/ProfileCard.astro";
 import GuestCard from "../components/home/GuestCard.astro";
 import TagList from "../components/home/TagList.astro";
-import PortfolioGallery from "../components/home/PortfolioGallery.astro";
 import StoryRail from "../components/home/StoryRail.tsx";
 import FeedPostCard from "../components/home/FeedPostCard.astro";
 import CommunitySpotlightCard from "../components/home/CommunitySpotlightCard.astro";
@@ -32,25 +31,32 @@ export const prerender = false;
 
 const user = Astro.locals.user as any;
 const db = dbFromLocals(Astro.locals);
-const env = (Astro.locals as any).runtime?.env ?? {};
 
 const url = new URL(Astro.request.url);
-const sort = (url.searchParams.get("sort") ?? "hot") as "hot" | "new" | "top";
-const page = Math.max(1, parseInt(url.searchParams.get("page") ?? "1", 10) || 1);
-const limit = 10;
+const sort = (url.searchParams.get("sort") ?? "hot") as "hot" | "new" | "top" | "rising";
+const page = Math.min(100, Math.max(1, parseInt(url.searchParams.get("page") ?? "1", 10) || 1)); // 深いページネーション抑止（上限100）
+const limit = 20;
+// フィード範囲: home=購読グループのみ / all=全体。ログイン時は既定 home。
+const feedScope = (url.searchParams.get("feed") ?? (user ? "home" : "all")) as "home" | "all";
 
 // 互いに独立な読み取りを並列実行（D1 ラウンドトリップの直列化を解消）。
-const [rawFeed, trendingRaw, communities, activeAuthors, storyAuthorList, stats, recent, myComm] =
+let [rawFeed, trendingRaw, communities, activeAuthors, storyAuthorList, stats, myComm] =
   await Promise.all([
-    getFeed(db, { sort, limit, offset: (page - 1) * limit }),
-    getFeed(db, { sort: "top", limit: 5, offset: 0 }),
+    getFeed(db, { sort, limit, offset: (page - 1) * limit, viewerId: user?.id ?? null, showNsfw: !!user?.showNsfw, subscribedOnly: feedScope === "home" && !!user }),
+    getFeed(db, { sort: "top", limit: 5, offset: 0, viewerId: user?.id ?? null, showNsfw: !!user?.showNsfw }),
     getAllCommunities(db),
     getActiveAuthors(db, 14),
     getStoryAuthors(db, 14, user?.id ?? null),
     user ? getUserStats(db, user.id) : Promise.resolve({ posts: 0, comments: 0, communities: 0 }),
-    user ? getUserRecentPosts(db, user.id, 3) : Promise.resolve([] as any[]),
     user ? getUserCommunities(db, user.id, 8) : Promise.resolve([] as any[]),
   ]);
+
+// 購読フィードが空（未購読 or 投稿なし）なら全体フィードにフォールバック
+let feedFellBack = false;
+if (feedScope === "home" && user && rawFeed.length === 0) {
+  rawFeed = await getFeed(db, { sort, limit, offset: (page - 1) * limit, viewerId: user.id, showNsfw: !!user.showNsfw });
+  feedFellBack = true;
+}
 
 // ストーリーレール: 固定投稿のあるユーザー（リング付き・ビューアー）を先に、
 // 残りをアクティブ投稿者（プロフィールへのリンク）で補完する。
@@ -69,7 +75,7 @@ const storyAuthors = [
 ].slice(0, 16);
 
 // 中央フィードの投票状態付与（rawFeed に依存するため後段）
-const posts = await attachVotes(db, rawFeed, user?.id ?? null);
+const posts = await attachExtras(db, await attachVotes(db, rawFeed, user?.id ?? null), user?.id ?? null);
 
 const topCommunities = communities.slice(0, 5);
 const spotlight = communities[0] ?? null;
@@ -78,28 +84,14 @@ const spotlight = communities[0] ?? null;
 const viewer = user
   ? { username: user.username, name: user.name, image: user.image ?? null }
   : null;
-const mediaUrl = (key: string | null) =>
-  key ? (env.PUBLIC_R2_PUBLIC_URL ? `${env.PUBLIC_R2_PUBLIC_URL}/${key}` : `/api/media/${key}`) : null;
-const portfolio = recent.map((r: any) => ({
-  title: r.title,
-  href: `/g/${r.communitySlug}/${r.id}`,
-  imageUrl: r.type === "image" ? mediaUrl(r.imageKey) : null,
-}));
-let interests = myComm.map((c: any) => ({ label: `g/${c.slug}`, href: `/g/${c.slug}` }));
+let interests = myComm.map((c: any) => ({ label: `g/${c.slug}`, href: `/g/${c.slug}`, icon: c.iconImage ?? null }));
 // 興味タグが空なら人気グループで補完
 if (interests.length === 0) {
-  interests = topCommunities.map((c) => ({ label: `g/${c.slug}`, href: `/g/${c.slug}` }));
+  interests = topCommunities.map((c) => ({ label: `g/${c.slug}`, href: `/g/${c.slug}`, icon: c.iconImage ?? null }));
 }
-
-const sorts: Array<{ key: string; label: string; icon: string; desc: string }> = [
-  { key: "hot", label: "人気", icon: "flame", desc: "勢いのある投稿" },
-  { key: "new", label: "新着", icon: "clock", desc: "投稿された順" },
-  { key: "top", label: "トップ", icon: "trending-up", desc: "高評価が多い順" },
-];
-const currentSort = sorts.find((s) => s.key === sort) ?? sorts[0];
 ---
 
-<Base title="ホーム — cluchii" wide active="home">
+<Base title="ホーム — Clutchii" wide active="home">
   <div class="home-grid">
     {/* ================= 左カラム ================= */}
     <aside class="home-col home-col--left">
@@ -109,6 +101,7 @@ const currentSort = sorts.find((s) => s.key === sort) ?? sorts[0];
           name={viewer!.name}
           bio={user.bio ?? null}
           image={viewer!.image}
+          banner={user.bannerImage ?? null}
           stats={stats}
         />
       ) : (
@@ -119,47 +112,15 @@ const currentSort = sorts.find((s) => s.key === sort) ?? sorts[0];
         <Fragment slot="action">
           <IconButton icon="more" label="もっと見る" size={18} />
         </Fragment>
-        <TagList items={interests} />
+        <TagList items={interests} withIcon />
       </Panel>
-
-      {user && portfolio.length > 0 && (
-        <Panel title="あなたの投稿">
-          <Fragment slot="action">
-            <a href={`/u/${viewer!.username}`} class="link-btn">すべて</a>
-          </Fragment>
-          <PortfolioGallery items={portfolio} />
-        </Panel>
-      )}
     </aside>
 
     {/* ================= 中央カラム ================= */}
     <section class="home-col">
       <StoryRail client:visible items={storyAuthors} />
 
-      <details class="sortmenu">
-        <summary class="sortmenu__trigger" aria-label="並び替え">
-          <Icon name={currentSort.icon} size={17} />
-          <span class="sortmenu__current">{currentSort.label}</span>
-          <Icon name="chevron-down" size={16} class="sortmenu__caret" />
-        </summary>
-        <div class="sortmenu__pop" role="menu">
-          {sorts.map((s) => (
-            <a
-              href={`/?sort=${s.key}`}
-              role="menuitem"
-              class={`sortmenu__opt${s.key === sort ? " is-active" : ""}`}
-              aria-current={s.key === sort ? "true" : undefined}
-            >
-              <span class="sortmenu__icon"><Icon name={s.icon} size={18} /></span>
-              <span class="sortmenu__text">
-                <span class="sortmenu__label">{s.label}</span>
-                <span class="sortmenu__desc">{s.desc}</span>
-              </span>
-              {s.key === sort && <Icon name="check" size={16} class="sortmenu__check" />}
-            </a>
-          ))}
-        </div>
-      </details>
+      {feedFellBack && <p class="muted feed-note">まだ購読グループの投稿がないため、全体の投稿を表示しています。<a href="/groups">グループを探す</a></p>}
 
       {posts.length === 0 ? (
         <div class="card">
@@ -179,18 +140,26 @@ const currentSort = sorts.find((s) => s.key === sort) ?? sorts[0];
           </EmptyState>
         </div>
       ) : (
-        posts.map((p, i) => (
-          <Fragment>
-            <FeedPostCard post={p} loggedIn={!!user} viewer={viewer} showComposer={false} />
-            {i === 1 && spotlight && <CommunitySpotlightCard community={spotlight} />}
-          </Fragment>
-        ))
+        <div id="feed" class="feed-list">
+          {posts.map((p, i) => (
+            <Fragment>
+              <FeedPostCard post={p} loggedIn={!!user} viewer={viewer} showComposer={false} />
+              {i === 1 && spotlight && <CommunitySpotlightCard community={spotlight} />}
+            </Fragment>
+          ))}
+        </div>
       )}
 
-      <div class="tabs" style="margin-top:4px">
-        {page > 1 && <a href={`/?sort=${sort}&page=${page - 1}`}>← 前</a>}
-        {posts.length === limit && <a href={`/?sort=${sort}&page=${page + 1}`}>次 →</a>}
-      </div>
+      {posts.length === limit && (
+        <div
+          id="feed-sentinel"
+          class="feed-sentinel"
+          data-feed={feedScope}
+          data-sort={sort}
+        >
+          <span class="feed-sentinel__spin" aria-hidden="true"></span>
+        </div>
+      )}
     </section>
 
     {/* ================= 右カラム ================= */}
@@ -218,4 +187,53 @@ const currentSort = sorts.find((s) => s.key === sort) ?? sorts[0];
       </Panel>
     </aside>
   </div>
+
+  <script>
+    // 無限スクロール: sentinel が見えたら次ページの投稿を取得して #feed に追加（20件ずつ）。
+    (function () {
+      const sentinelEl = document.getElementById("feed-sentinel");
+      const feedEl = document.getElementById("feed");
+      if (!sentinelEl || !feedEl) return;
+      const sentinel = sentinelEl;
+      const feed = feedEl;
+      const LIMIT = 20;
+      let page = 1;
+      let loading = false;
+      let done = false;
+      const sort = sentinel.dataset.sort || "hot";
+      const scope = sentinel.dataset.feed || "all";
+
+      async function loadMore() {
+        if (loading || done) return;
+        loading = true;
+        page += 1;
+        try {
+          const res = await fetch(`/partials/feed?feed=${scope}&sort=${sort}&page=${page}`, {
+            credentials: "same-origin",
+          });
+          if (!res.ok) throw new Error("fetch failed");
+          const html = await res.text();
+          const tmp = document.createElement("div");
+          tmp.innerHTML = html.trim();
+          const cards = Array.from(tmp.children);
+          cards.forEach((c) => feed.appendChild(c));
+          if (cards.length < LIMIT) finish();
+        } catch {
+          finish();
+        } finally {
+          loading = false;
+        }
+      }
+      function finish() {
+        done = true;
+        io.disconnect();
+        sentinel.remove();
+      }
+      const io = new IntersectionObserver(
+        (entries) => { if (entries[0].isIntersecting) loadMore(); },
+        { rootMargin: "800px 0px" },
+      );
+      io.observe(sentinel);
+    })();
+  </script>
 </Base>

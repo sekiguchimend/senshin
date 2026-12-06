@@ -3,13 +3,16 @@ import Base from "../../layouts/Base.astro";
 import Breadcrumb from "../../components/ui/Breadcrumb.astro";
 import CommunityHeader from "../../components/home/CommunityHeader.astro";
 import CommunityAbout from "../../components/home/CommunityAbout.astro";
+import CommunityRules from "../../components/home/CommunityRules.astro";
 import ModeratorList from "../../components/home/ModeratorList.astro";
 import FeedPostCard from "../../components/home/FeedPostCard.astro";
 import EmptyState from "../../components/ui/EmptyState.astro";
 import LinkButton from "../../components/ui/LinkButton.astro";
-import { and, eq } from "drizzle-orm";
-import { communityMember } from "../../db/schema";
-import { dbFromLocals, getCommunityBySlug, getFeed, attachVotes, getCommunityModerators } from "../../lib/queries";
+import Icon from "../../components/ui/Icon.astro";
+import JoinButton from "../../components/JoinButton.tsx";
+import { and, eq, asc } from "drizzle-orm";
+import { communityMember, communityRule } from "../../db/schema";
+import { dbFromLocals, getCommunityBySlug, getFeed, attachVotes, attachExtras, getCommunityModerators } from "../../lib/queries";
 export const prerender = false;
 
 const user = Astro.locals.user;
@@ -21,12 +24,12 @@ if (!cm) return Astro.rewrite("/404");
 
 const url = new URL(Astro.request.url);
 const sort = (url.searchParams.get("sort") ?? "hot") as "hot" | "new" | "top";
-const page = Math.max(1, parseInt(url.searchParams.get("page") ?? "1", 10) || 1);
+const page = Math.min(100, Math.max(1, parseInt(url.searchParams.get("page") ?? "1", 10) || 1)); // 深いページネーション抑止（上限100）
 const limit = 25;
 
 // フィード / 購読状態 / モデレーターを並列取得
 const [rawFeed, memRows, mods] = await Promise.all([
-  getFeed(db, { sort, communityId: cm.id, limit, offset: (page - 1) * limit }),
+  getFeed(db, { sort, communityId: cm.id, limit, offset: (page - 1) * limit, viewerId: user?.id ?? null, showNsfw: !!user?.showNsfw }),
   user
     ? db
         .select({ id: communityMember.id, role: communityMember.role })
@@ -36,12 +39,19 @@ const [rawFeed, memRows, mods] = await Promise.all([
     : Promise.resolve([] as { id: string; role: string }[]),
   getCommunityModerators(db, cm.id),
 ]);
-const posts = await attachVotes(db, rawFeed, user?.id ?? null);
+const rules = await db
+  .select({ id: communityRule.id, title: communityRule.title, description: communityRule.description })
+  .from(communityRule)
+  .where(eq(communityRule.communityId, cm.id))
+  .orderBy(asc(communityRule.order), asc(communityRule.id));
+const posts = await attachExtras(db, await attachVotes(db, rawFeed, user?.id ?? null), user?.id ?? null);
 const joined = memRows.length > 0;
 const canEdit = memRows[0]?.role === "moderator";
+// 非公開グループは、未参加ユーザーには投稿一覧を見せずゲートを表示する
+const locked = cm.visibility === "private" && !joined;
 const sorts: Array<[string, string]> = [["hot", "人気"], ["new", "新着"], ["top", "トップ"]];
 ---
-<Base title={`g/${cm.slug} — cluchii`} active="communities" wide>
+<Base title={`g/${cm.slug} — Clutchii`} active="communities" wide>
   <div class="board-wrap">
   <Breadcrumb items={[{ label: "ホーム", href: "/" }, { label: "グループ", href: "/groups" }, { label: `g/${cm.slug}` }]} />
 
@@ -55,38 +65,54 @@ const sorts: Array<[string, string]> = [["hot", "人気"], ["new", "新着"], ["
     iconImage={cm.iconImage}
     bannerImage={cm.bannerImage}
     canEdit={canEdit}
+    visibility={cm.visibility}
   />
 
   <div class="board-grid">
     <section class="board-main">
-      <div class="tabs">
-        {sorts.map(([key, label]) => (
-          <a href={`/g/${cm.slug}?sort=${key}`} class={sort === key ? "active" : ""}>{label}</a>
-        ))}
-      </div>
-
-      {posts.length === 0 ? (
-        <div class="card">
-          <EmptyState
-            illustration="empty"
-            title="まだ投稿がありません"
-            message={user ? "このグループで最初の投稿をしてみましょう。" : ""}
-          >
-            {user && <LinkButton href={`/submit?r=${cm.slug}`}>投稿する</LinkButton>}
-          </EmptyState>
+      {locked ? (
+        <div class="card board-locked">
+          <Icon name="lock" size={30} />
+          <h2>メンバー限定のグループです</h2>
+          <p class="muted">このグループの投稿は参加メンバーだけが閲覧できます。参加すると投稿が表示されます。</p>
+          {user ? (
+            <JoinButton client:load slug={cm.slug} initialJoined={false} loggedIn={true} reloadOnJoin />
+          ) : (
+            <LinkButton href="/login">ログインして参加</LinkButton>
+          )}
         </div>
       ) : (
-        <div class="board-feed">
-          {posts.map((p) => (
-            <FeedPostCard post={p} loggedIn={!!user} showComposer={false} />
-          ))}
-        </div>
-      )}
+        <>
+          <div class="board-sort">
+            {sorts.map(([key, label]) => (
+              <a href={`/g/${cm.slug}?sort=${key}`} class={sort === key ? "is-active" : ""}>{label}</a>
+            ))}
+          </div>
 
-      <div class="pager">
-        {page > 1 && <a class="btn btn--outline btn--sm" href={`/g/${cm.slug}?sort=${sort}&page=${page - 1}`}>← 前</a>}
-        {posts.length === limit && <a class="btn btn--outline btn--sm" href={`/g/${cm.slug}?sort=${sort}&page=${page + 1}`}>次 →</a>}
-      </div>
+          {posts.length === 0 ? (
+            <div class="card">
+              <EmptyState
+                illustration="empty"
+                title="まだ投稿がありません"
+                message={user ? "このグループで最初の投稿をしてみましょう。" : ""}
+              >
+                {user && <LinkButton href={`/submit?r=${cm.slug}`}>投稿する</LinkButton>}
+              </EmptyState>
+            </div>
+          ) : (
+            <div class="board-feed">
+              {posts.map((p) => (
+                <FeedPostCard post={p} loggedIn={!!user} showComposer={false} />
+              ))}
+            </div>
+          )}
+
+          <div class="pager">
+            {page > 1 && <a class="btn btn--outline btn--sm" href={`/g/${cm.slug}?sort=${sort}&page=${page - 1}`}>← 前</a>}
+            {posts.length === limit && <a class="btn btn--outline btn--sm" href={`/g/${cm.slug}?sort=${sort}&page=${page + 1}`}>次 →</a>}
+          </div>
+        </>
+      )}
     </section>
 
     <aside class="board-side">
@@ -98,6 +124,12 @@ const sorts: Array<[string, string]> = [["hot", "人気"], ["new", "新着"], ["
         createdAt={cm.createdAt}
         loggedIn={!!user}
       />
+      <CommunityRules rules={rules} />
+      <nav class="card community-links">
+        <a href={`/g/${cm.slug}/wiki`}><Icon name="book-open" size={16} /> Wiki</a>
+        {user && <a href={`/g/${cm.slug}/modmail`}><Icon name="mail" size={16} /> モデレーターに連絡</a>}
+        {canEdit && <a href={`/g/${cm.slug}/mod`}><Icon name="shield" size={16} /> モデレーション</a>}
+      </nav>
       <ModeratorList mods={mods} />
     </aside>
   </div>
@@ -110,6 +142,10 @@ const sorts: Array<[string, string]> = [["hot", "人気"], ["new", "新着"], ["
     .board-feed { display: flex; flex-direction: column; gap: 14px; }
     .board-side { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 84px; }
     .pager { display: flex; gap: 8px; }
+    .board-locked { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 40px 24px; }
+    .board-locked svg { color: var(--text-3); }
+    .board-locked h2 { margin: 0; font-size: 1.1rem; }
+    .board-locked p { margin: 0; max-width: 360px; }
     @media (max-width: 960px) {
       .board-grid { grid-template-columns: 1fr; }
       .board-side { display: none; }

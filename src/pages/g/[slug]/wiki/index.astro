@@ -1,0 +1,57 @@
+---
+import Base from "../../../../layouts/Base.astro";
+import Breadcrumb from "../../../../components/ui/Breadcrumb.astro";
+import WikiEditor from "../../../../components/WikiEditor.tsx";
+import { and, eq, asc } from "drizzle-orm";
+import { communityMember, wikiPage, user as userTable } from "../../../../db/schema";
+import { dbFromLocals, getCommunityBySlug } from "../../../../lib/queries";
+import { renderMarkdown } from "../../../../lib/utils";
+export const prerender = false;
+
+const user = Astro.locals.user as any;
+const db = dbFromLocals(Astro.locals);
+const { slug } = Astro.params;
+const cm = await getCommunityBySlug(db, slug!);
+if (!cm) return Astro.rewrite("/404");
+
+let isMod = false;
+if (user) {
+  const m = await db.select({ role: communityMember.role }).from(communityMember)
+    .where(and(eq(communityMember.communityId, cm.id), eq(communityMember.userId, user.id))).limit(1);
+  isMod = m[0]?.role === "moderator";
+  if (!isMod) { const a = await db.select({ isAdmin: userTable.isAdmin }).from(userTable).where(eq(userTable.id, user.id)).limit(1); isMod = !!a[0]?.isAdmin; }
+}
+
+const pages = await db.select({ slug: wikiPage.slug, title: wikiPage.title }).from(wikiPage).where(eq(wikiPage.communityId, cm.id)).orderBy(asc(wikiPage.slug));
+const indexRows = await db.select().from(wikiPage).where(and(eq(wikiPage.communityId, cm.id), eq(wikiPage.slug, "index"))).limit(1);
+const index = indexRows[0] ?? null;
+const html = index ? renderMarkdown(index.content) : null;
+---
+<Base title={`Wiki — g/${cm.slug}`}>
+  <div class="wiki-wrap">
+    <Breadcrumb items={[{ label: "ホーム", href: "/" }, { label: `g/${cm.slug}`, href: `/g/${cm.slug}` }, { label: "Wiki" }]} />
+    <div class="wiki-head">
+      <h1 class="wiki-h1">{index?.title ?? `g/${cm.slug} Wiki`}</h1>
+      {isMod && <WikiEditor client:load slug={cm.slug} page="index" initialTitle={index?.title ?? "index"} initialContent={index?.content ?? ""} />}
+    </div>
+
+    {html ? <article class="prose card" style="padding:18px" set:html={html} /> : (
+      <p class="muted">まだ内容がありません。{isMod ? "「編集」から作成できます。" : ""}</p>
+    )}
+
+    {pages.length > 0 && (
+      <div class="card" style="padding:14px;margin-top:14px">
+        <div class="profile-label">ページ一覧</div>
+        <ul class="wiki-pages">
+          {pages.map((p) => <li><a href={`/g/${cm.slug}/wiki/${p.slug}`}>{p.title}</a></li>)}
+        </ul>
+      </div>
+    )}
+  </div>
+  <style>
+    .wiki-wrap { max-width: 760px; margin: 0 auto; }
+    .wiki-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0 14px; }
+    .wiki-h1 { font-size: 1.3rem; font-weight: 800; margin: 0; }
+    .wiki-pages { margin: 6px 0 0; padding-left: 18px; }
+  </style>
+</Base>

@@ -100,7 +100,7 @@ export default function PostActionBar({
           aria-pressed={vote === 1}
           disabled={busy}
         >
-          <ArrowBigUp size={19} fill={vote === 1 ? "currentColor" : "none"} />
+          <ArrowBigUp size={15} fill={vote === 1 ? "currentColor" : "none"} />
         </button>
         <span class="votepill__score">{fmt(score)}</span>
         <button
@@ -111,17 +111,17 @@ export default function PostActionBar({
           aria-pressed={vote === -1}
           disabled={busy}
         >
-          <ArrowBigDown size={19} fill={vote === -1 ? "currentColor" : "none"} />
+          <ArrowBigDown size={15} fill={vote === -1 ? "currentColor" : "none"} />
         </button>
       </div>
 
       <a class="action-chip" href={permalink} aria-label={`コメント ${commentCount} 件`}>
-        <MessageSquare size={18} />
+        <MessageSquare size={15} />
         <span>{fmt(commentCount)}</span>
       </a>
 
       <button type="button" class="action-chip" onClick={share} aria-label="共有">
-        <Share2 size={18} />
+        <Share2 size={15} />
         <span>{shareLabel}</span>
       </button>
 
@@ -133,7 +133,7 @@ export default function PostActionBar({
         aria-pressed={saved}
         disabled={savingBm}
       >
-        <Bookmark size={18} fill={saved ? "currentColor" : "none"} />
+        <Bookmark size={15} fill={saved ? "currentColor" : "none"} />
       </button>
     </div>
   );

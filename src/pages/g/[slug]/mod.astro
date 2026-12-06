@@ -1,0 +1,45 @@
+---
+import Base from "../../../layouts/Base.astro";
+import Breadcrumb from "../../../components/ui/Breadcrumb.astro";
+import ModDashboard from "../../../components/ModDashboard.tsx";
+import { and, eq } from "drizzle-orm";
+import { communityMember, user as userTable } from "../../../db/schema";
+import { dbFromLocals, getCommunityBySlug } from "../../../lib/queries";
+export const prerender = false;
+
+const user = Astro.locals.user as any;
+if (!user) return Astro.redirect("/login");
+
+const db = dbFromLocals(Astro.locals);
+const { slug } = Astro.params;
+const cm = await getCommunityBySlug(db, slug!);
+if (!cm) return Astro.rewrite("/404");
+
+// モデレーター（またはサイト管理者）のみアクセス可
+const mem = await db
+  .select({ role: communityMember.role })
+  .from(communityMember)
+  .where(and(eq(communityMember.communityId, cm.id), eq(communityMember.userId, user.id)))
+  .limit(1);
+let isMod = mem[0]?.role === "moderator";
+if (!isMod) {
+  const admin = await db.select({ isAdmin: userTable.isAdmin }).from(userTable).where(eq(userTable.id, user.id)).limit(1);
+  isMod = !!admin[0]?.isAdmin;
+}
+if (!isMod) return Astro.rewrite("/404");
+---
+<Base title={`モデレーション — g/${cm.slug}`}>
+  <div class="mod-wrap">
+    <Breadcrumb items={[{ label: "ホーム", href: "/" }, { label: `g/${cm.slug}`, href: `/g/${cm.slug}` }, { label: "モデレーション" }]} />
+    <h1 class="mod-title">モデレーション — g/{cm.slug}</h1>
+    <div class="card mod-card">
+      <ModDashboard client:load slug={cm.slug} communityId={cm.id} />
+    </div>
+  </div>
+
+  <style>
+    .mod-wrap { max-width: 760px; margin: 0 auto; }
+    .mod-title { font-size: 1.3rem; font-weight: 800; margin: 8px 0 14px; }
+    .mod-card { padding: 10px 16px 16px; }
+  </style>
+</Base>

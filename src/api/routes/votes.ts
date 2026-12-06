@@ -2,9 +2,10 @@ import { Hono } from "hono";
 import { eq, and, sql } from "drizzle-orm";
 import type { AppEnv } from "../types";
 import { requireAuth } from "../middleware";
-import { vote, post, comment } from "../../db/schema";
+import { vote, post, comment, user as userTable } from "../../db/schema";
 import { voteSchema } from "../../lib/validation";
 import { genId } from "../../lib/utils";
+import { rateLimit } from "../../lib/ratelimit";
 
 // /api/vote
 const app = new Hono<AppEnv>();
@@ -12,19 +13,24 @@ const app = new Hono<AppEnv>();
 app.post("/", requireAuth, async (c) => {
   const db = c.get("db");
   const u = c.get("user")!;
+
+  const rl = await rateLimit(c.env.KV, `vote:${u.id}`, 60, 60);
+  if (!rl.ok) return c.json({ error: "操作が多すぎます。少し待ってください" }, 429);
+
   const body = await c.req.json().catch(() => ({}));
   const parsed = voteSchema.safeParse(body);
   if (!parsed.success) return c.json({ error: "入力が不正です" }, 400);
   const { targetType, targetId, value } = parsed.data;
 
-  // ターゲット存在チェック
+  // ターゲット存在チェック（削除済みには投票不可。作者IDはカルマ集計に使う）
   const targetTable = targetType === "post" ? post : comment;
   const exists = await db
-    .select({ id: targetTable.id })
+    .select({ id: targetTable.id, authorId: targetTable.authorId })
     .from(targetTable)
-    .where(eq(targetTable.id, targetId))
+    .where(and(eq(targetTable.id, targetId), eq(targetTable.isDeleted, false)))
     .limit(1);
   if (!exists.length) return c.json({ error: "対象が見つかりません" }, 404);
+  const authorId = exists[0].authorId;
 
   // 既存の投票を取得（ユニーク制約により最大1件）
   const existing = await db
@@ -67,14 +73,17 @@ app.post("/", requireAuth, async (c) => {
     // 切り替え（up <-> down）
     await db.update(vote).set({ value: next }).where(eq(vote.id, existing[0].id));
   } else {
-    // 新規投票（二重投票はユニーク制約で防止）
-    await db.insert(vote).values({
-      id: genId("vote"),
-      userId: u.id,
-      targetType,
-      targetId,
-      value: next,
-    });
+    // 新規投票（二重投票はユニーク制約で防止。競合時は 500 でなく no-op）
+    await db
+      .insert(vote)
+      .values({
+        id: genId("vote"),
+        userId: u.id,
+        targetType,
+        targetId,
+        value: next,
+      })
+      .onConflictDoNothing();
   }
 
   // スコアを再集計（denormalized score を delta で更新）
@@ -89,6 +98,17 @@ app.post("/", requireAuth, async (c) => {
         .update(comment)
         .set({ score: sql`${comment.score} + ${delta}` })
         .where(eq(comment.id, targetId));
+    }
+    // 作者のカルマも同じ delta で増減（自己投票は算入しない）
+    if (authorId && authorId !== u.id) {
+      await db
+        .update(userTable)
+        .set(
+          targetType === "post"
+            ? { postKarma: sql`${userTable.postKarma} + ${delta}` }
+            : { commentKarma: sql`${userTable.commentKarma} + ${delta}` },
+        )
+        .where(eq(userTable.id, authorId));
     }
   }
 

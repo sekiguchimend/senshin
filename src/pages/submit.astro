@@ -1,6 +1,7 @@
 ---
 import Base from "../layouts/Base.astro";
 import PostForm from "../components/PostForm.tsx";
+import DraftsList from "../components/DraftsList.tsx";
 import Breadcrumb from "../components/ui/Breadcrumb.astro";
 import Panel from "../components/ui/Panel.astro";
 import LinkButton from "../components/ui/LinkButton.astro";
@@ -15,10 +16,10 @@ const communities = await getAllCommunities(db);
 const url = new URL(Astro.request.url);
 const defaultSlug = url.searchParams.get("r") ?? undefined;
 ---
-<Base title="投稿する — cluchii" active="submit">
+<Base title="投稿する — Clutchii" active="submit">
   <div class="narrow">
     <Breadcrumb items={[{ label: "ホーム", href: "/" }, { label: "投稿する" }]} />
-    <Panel title="投稿する">
+    <Panel title="投稿する" class="panel--bare">
       {communities.length === 0 ? (
         <div>
           <p class="muted" style="margin:0 0 14px">投稿するにはグループが必要です。</p>
@@ -27,11 +28,12 @@ const defaultSlug = url.searchParams.get("r") ?? undefined;
       ) : (
         <PostForm
           client:load
-          communities={communities.map((c) => ({ slug: c.slug, title: c.title }))}
+          communities={communities.map((c) => ({ slug: c.slug, title: c.title, iconImage: c.iconImage }))}
           defaultSlug={defaultSlug}
         />
       )}
     </Panel>
+    <div style="margin-top:14px"><DraftsList client:load /></div>
   </div>
 
   <style>

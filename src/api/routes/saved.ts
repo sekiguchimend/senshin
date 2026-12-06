@@ -1,8 +1,8 @@
 import { Hono } from "hono";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, inArray } from "drizzle-orm";
 import type { AppEnv } from "../types";
 import { requireAuth } from "../middleware";
-import { saved } from "../../db/schema";
+import { saved, post, comment } from "../../db/schema";
 import { genId } from "../../lib/utils";
 
 // /api/saved : 投稿/コメントの保存（ブックマーク）トグル
@@ -29,7 +29,20 @@ app.post("/:targetType/:targetId", async (c) => {
     await db.delete(saved).where(eq(saved.id, existing[0].id));
     return c.json({ saved: false });
   }
-  await db.insert(saved).values({ id: genId("save"), userId: me.id, targetType, targetId });
+
+  // 対象が存在し削除されていないことを確認（存在しないIDの保存を防ぐ）
+  const tbl = targetType === "post" ? post : comment;
+  const tgt = await db
+    .select({ id: tbl.id })
+    .from(tbl)
+    .where(and(eq(tbl.id, targetId), eq(tbl.isDeleted, false)))
+    .limit(1);
+  if (!tgt.length) return c.json({ error: "対象が見つかりません" }, 404);
+
+  await db
+    .insert(saved)
+    .values({ id: genId("save"), userId: me.id, targetType, targetId })
+    .onConflictDoNothing();
   return c.json({ saved: true });
 });
 
@@ -43,7 +56,21 @@ app.get("/", async (c) => {
     .where(eq(saved.userId, me.id))
     .orderBy(desc(saved.createdAt))
     .limit(100);
-  return c.json({ items: rows });
+
+  // 削除済みの対象は除外（一括取得で判定）
+  const postIds = rows.filter((r) => r.targetType === "post").map((r) => r.targetId);
+  const commentIds = rows.filter((r) => r.targetType === "comment").map((r) => r.targetId);
+  const alive = new Set<string>();
+  if (postIds.length) {
+    const ps = await db.select({ id: post.id }).from(post).where(and(inArray(post.id, postIds), eq(post.isDeleted, false)));
+    for (const p of ps) alive.add(p.id);
+  }
+  if (commentIds.length) {
+    const cs = await db.select({ id: comment.id }).from(comment).where(and(inArray(comment.id, commentIds), eq(comment.isDeleted, false)));
+    for (const cm of cs) alive.add(cm.id);
+  }
+  const items = rows.filter((r) => alive.has(r.targetId));
+  return c.json({ items });
 });
 
 export default app;

@@ -1,6 +1,7 @@
-import { eq, and, desc, inArray, count, sql } from "drizzle-orm";
+import { eq, and, or, desc, gte, lte, isNull, inArray, notInArray, count, sql } from "drizzle-orm";
 import { createDb, type DB } from "../db";
-import { post, community, user as userTable, vote, comment, communityMember, storyItem, saved } from "../db/schema";
+import { post, community, user as userTable, vote, comment, communityMember, storyItem, saved, block, flair, postHide, pollOption, pollVote, postImage } from "../db/schema";
+import { asc } from "drizzle-orm";
 import { hotScore } from "./utils";
 
 // SSR ページから使う読み取りクエリ。API と同じ D1 を直接参照する。
@@ -20,11 +21,23 @@ export interface FeedPost {
   score: number;
   commentCount: number;
   createdAt: Date;
+  isNsfw: boolean;
+  isSpoiler: boolean;
+  isLocked: boolean;
+  isPinned: boolean;
+  editedAt: Date | null;
+  flairName: string | null;
+  flairColor: string | null;
+  crosspostOfId: string | null;
   authorName: string;
+  authorImage: string | null;
   communitySlug: string;
   communityTitle: string;
   communityIcon: string | null;
   userVote: number;
+  pollExpiresAt: Date | null;
+  pollMultiple: boolean;
+  publishAt: Date | null;
 }
 
 async function selectPosts(db: DB, where: any, order: any, limit: number, offset: number) {
@@ -39,7 +52,19 @@ async function selectPosts(db: DB, where: any, order: any, limit: number, offset
       score: post.score,
       commentCount: post.commentCount,
       createdAt: post.createdAt,
+      isNsfw: post.isNsfw,
+      isSpoiler: post.isSpoiler,
+      isLocked: post.isLocked,
+      isPinned: post.isPinned,
+      editedAt: post.editedAt,
+      pollExpiresAt: post.pollExpiresAt,
+      pollMultiple: post.pollMultiple,
+      publishAt: post.publishAt,
+      flairName: flair.name,
+      flairColor: flair.color,
+      crosspostOfId: post.crosspostOfId,
       authorName: userTable.username,
+      authorImage: userTable.image,
       communitySlug: community.slug,
       communityTitle: community.title,
       communityIcon: community.iconImage,
@@ -47,19 +72,108 @@ async function selectPosts(db: DB, where: any, order: any, limit: number, offset
     .from(post)
     .innerJoin(userTable, eq(post.authorId, userTable.id))
     .innerJoin(community, eq(post.communityId, community.id))
+    .leftJoin(flair, eq(post.flairId, flair.id))
     .where(where)
     .orderBy(order)
     .limit(limit)
     .offset(offset);
 }
 
+// 閲覧者が参加しているグループID一覧（非公開グループの閲覧可否判定に使う）
+export async function getViewerCommunityIds(db: DB, viewerId: string | null): Promise<string[]> {
+  if (!viewerId) return [];
+  const rows = await db
+    .select({ communityId: communityMember.communityId })
+    .from(communityMember)
+    .where(eq(communityMember.userId, viewerId));
+  return rows.map((r) => r.communityId);
+}
+
+// 投稿の可視性条件（community を JOIN しているクエリで使用）。
+// 公開グループは誰でも閲覧可。非公開グループはメンバー、または自分の投稿のみ閲覧可。
+export function postVisibilityCond(viewerId: string | null, memberCommunityIds: string[]) {
+  const ors: any[] = [eq(community.visibility, "public")];
+  if (memberCommunityIds.length) ors.push(inArray(post.communityId, memberCommunityIds));
+  if (viewerId) ors.push(eq(post.authorId, viewerId));
+  return ors.length === 1 ? ors[0] : or(...ors);
+}
+
+// 単一投稿が閲覧者に見えてよいか（非公開グループの投稿はメンバー/作者のみ）。
+// /:id/revisions や /:id/poll など、個別取得エンドポイントの可視性ガードに使う。
+export async function canViewPost(db: DB, postId: string, viewerId: string | null): Promise<boolean> {
+  const rows = await db
+    .select({ visibility: community.visibility, authorId: post.authorId, communityId: post.communityId })
+    .from(post)
+    .innerJoin(community, eq(post.communityId, community.id))
+    .where(eq(post.id, postId))
+    .limit(1);
+  if (!rows.length) return false;
+  const r = rows[0];
+  if (r.visibility !== "private") return true;
+  if (viewerId && r.authorId === viewerId) return true;
+  if (!viewerId) return false;
+  const mem = await db
+    .select({ id: communityMember.id })
+    .from(communityMember)
+    .where(and(eq(communityMember.communityId, r.communityId), eq(communityMember.userId, viewerId)))
+    .limit(1);
+  return mem.length > 0;
+}
+
+// 閲覧者が関わるブロック関係（双方向）の相手ユーザーID一覧
+export async function getBlockedUserIds(db: DB, viewerId: string): Promise<string[]> {
+  const rows = await db
+    .select({ blocker: block.blockerId, blocked: block.blockedId })
+    .from(block)
+    .where(or(eq(block.blockerId, viewerId), eq(block.blockedId, viewerId)));
+  const set = new Set<string>();
+  for (const r of rows) set.add(r.blocker === viewerId ? r.blocked : r.blocker);
+  return [...set];
+}
+
 export async function getFeed(
   db: DB,
-  opts: { sort: "hot" | "new" | "top"; communityId?: string | null; limit: number; offset: number },
+  opts: {
+    sort: "hot" | "new" | "top" | "rising";
+    communityId?: string | null;
+    limit: number;
+    offset: number;
+    viewerId?: string | null;
+    showNsfw?: boolean;
+    subscribedOnly?: boolean; // 購読グループに限定（パーソナライズフィード）
+  },
 ): Promise<Omit<FeedPost, "userVote">[]> {
-  const where = opts.communityId
-    ? and(eq(post.isDeleted, false), eq(post.communityId, opts.communityId))
-    : eq(post.isDeleted, false);
+  const conds: any[] = [eq(post.isDeleted, false)];
+  if (opts.communityId) conds.push(eq(post.communityId, opts.communityId));
+  if (!opts.showNsfw) conds.push(eq(post.isNsfw, false));
+  // 予約投稿: 公開時刻が未来のものは作者本人以外には出さない
+  const published = or(isNull(post.publishAt), lte(post.publishAt, new Date()));
+  conds.push(opts.viewerId ? or(published, eq(post.authorId, opts.viewerId)) : published);
+
+  // 閲覧者の参加グループ（非公開グループの可視性判定 + 購読フィルタで共用）
+  const memberIds = await getViewerCommunityIds(db, opts.viewerId ?? null);
+
+  // ブロックしている/された相手の投稿を除外
+  if (opts.viewerId) {
+    const blocked = await getBlockedUserIds(db, opts.viewerId);
+    if (blocked.length) conds.push(notInArray(post.authorId, blocked));
+    // 非表示にした投稿を除外
+    const hidden = await db
+      .select({ postId: postHide.postId })
+      .from(postHide)
+      .where(eq(postHide.userId, opts.viewerId));
+    if (hidden.length) conds.push(notInArray(post.id, hidden.map((h) => h.postId)));
+  }
+
+  // 非公開グループの投稿は、メンバー / 作者本人にのみ見せる
+  conds.push(postVisibilityCond(opts.viewerId ?? null, memberIds));
+
+  // 購読グループのみ（ログイン時のパーソナライズ）
+  if (opts.subscribedOnly && opts.viewerId) {
+    if (memberIds.length) conds.push(inArray(post.communityId, memberIds));
+    else return []; // 未購読なら空（呼び出し側で全体フィードにフォールバック）
+  }
+  const where = and(...conds);
 
   if (opts.sort === "new") {
     return selectPosts(db, where, desc(post.createdAt), opts.limit, opts.offset);
@@ -67,10 +181,26 @@ export async function getFeed(
   if (opts.sort === "top") {
     return selectPosts(db, where, desc(post.score), opts.limit, opts.offset);
   }
-  // hot
-  const candidates = await selectPosts(db, where, desc(post.createdAt), 200, 0);
-  candidates.sort((a, b) => hotScore(b.score, b.createdAt) - hotScore(a.score, a.createdAt));
+  if (opts.sort === "rising") {
+    // 急上昇: 直近48時間の投稿を、スコア/経過時間（勢い）で並べる
+    const cutoff = new Date(Date.now() - 48 * 3600 * 1000);
+    const recent = await selectPosts(db, and(where, gte(post.createdAt, cutoff)), desc(post.createdAt), 300, 0);
+    recent.sort((a, b) => risingScore(b) - risingScore(a));
+    return recent.slice(opts.offset, opts.offset + opts.limit);
+  }
+  // hot（固定投稿を先頭に、その後 hotScore 順）。ページに応じて候補ウィンドウを拡張。
+  const windowSize = Math.min(1000, (opts.offset + opts.limit) * 3 + 200);
+  const candidates = await selectPosts(db, where, desc(post.createdAt), windowSize, 0);
+  candidates.sort((a, b) => {
+    if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
+    return hotScore(b.score, b.createdAt) - hotScore(a.score, a.createdAt);
+  });
   return candidates.slice(opts.offset, opts.offset + opts.limit);
+}
+
+function risingScore(p: { score: number; createdAt: Date }): number {
+  const hours = Math.max(0.5, (Date.now() - p.createdAt.getTime()) / 3600000);
+  return p.score / hours;
 }
 
 // 指定ユーザーの投票を各投稿に付与
@@ -96,6 +226,58 @@ export async function attachVotes<T extends { id: string }>(
   const map = new Map(votes.map((v) => [v.targetId, v.value]));
   const savedSet = new Set(saves.map((s) => s.targetId));
   return posts.map((p) => ({ ...p, userVote: map.get(p.id) ?? 0, userSaved: savedSet.has(p.id) }));
+}
+
+// 投票(poll)・複数画像を各投稿に付与（一括ロードで N+1 を回避）
+export async function attachExtras<T extends { id: string; type: string }>(
+  db: DB,
+  posts: T[],
+  userId: string | null,
+): Promise<(T & { poll?: { options: { id: string; text: string; voteCount: number }[]; votedOptionIds: string[] }; images?: string[] })[]> {
+  const pollIds = posts.filter((p) => p.type === "poll").map((p) => p.id);
+  const imageIds = posts.filter((p) => p.type === "image").map((p) => p.id);
+  const optMap = new Map<string, { id: string; text: string; voteCount: number }[]>();
+  const votedMap = new Map<string, string[]>();
+  const imgMap = new Map<string, string[]>();
+
+  if (pollIds.length) {
+    const opts = await db
+      .select({ id: pollOption.id, postId: pollOption.postId, text: pollOption.text, voteCount: pollOption.voteCount })
+      .from(pollOption)
+      .where(inArray(pollOption.postId, pollIds))
+      .orderBy(asc(pollOption.position));
+    for (const o of opts) {
+      if (!optMap.has(o.postId)) optMap.set(o.postId, []);
+      optMap.get(o.postId)!.push({ id: o.id, text: o.text, voteCount: o.voteCount });
+    }
+    if (userId) {
+      const pv = await db
+        .select({ postId: pollVote.postId, optionId: pollVote.optionId })
+        .from(pollVote)
+        .where(and(eq(pollVote.userId, userId), inArray(pollVote.postId, pollIds)));
+      for (const v of pv) {
+        if (!votedMap.has(v.postId)) votedMap.set(v.postId, []);
+        votedMap.get(v.postId)!.push(v.optionId);
+      }
+    }
+  }
+  if (imageIds.length) {
+    const imgs = await db
+      .select({ postId: postImage.postId, imageKey: postImage.imageKey })
+      .from(postImage)
+      .where(inArray(postImage.postId, imageIds))
+      .orderBy(asc(postImage.position));
+    for (const im of imgs) {
+      if (!imgMap.has(im.postId)) imgMap.set(im.postId, []);
+      imgMap.get(im.postId)!.push(im.imageKey);
+    }
+  }
+
+  return posts.map((p) => ({
+    ...p,
+    poll: p.type === "poll" ? { options: optMap.get(p.id) ?? [], votedOptionIds: votedMap.get(p.id) ?? [] } : undefined,
+    images: p.type === "image" ? imgMap.get(p.id) : undefined,
+  }));
 }
 
 export async function getCommunityBySlug(db: DB, slug: string) {
@@ -137,7 +319,7 @@ export async function getUserRecentPosts(db: DB, userId: string, limit: number) 
 // ユーザーが参加中のグループ（興味タグ用）
 export async function getUserCommunities(db: DB, userId: string, limit: number) {
   return db
-    .select({ slug: community.slug, title: community.title })
+    .select({ slug: community.slug, title: community.title, iconImage: community.iconImage })
     .from(communityMember)
     .innerJoin(community, eq(communityMember.communityId, community.id))
     .where(eq(communityMember.userId, userId))
@@ -217,8 +399,23 @@ export async function getCommunityModerators(db: DB, communityId: string, limit 
 }
 
 export async function getPostDetail(db: DB, id: string, userId: string | null) {
-  const rows = await selectPosts(db, and(eq(post.id, id), eq(post.isDeleted, false)), desc(post.createdAt), 1, 0);
+  // 非公開グループの投稿は、メンバー / 作者本人以外には見せない
+  const memberIds = await getViewerCommunityIds(db, userId);
+  const rows = await selectPosts(
+    db,
+    and(eq(post.id, id), eq(post.isDeleted, false), postVisibilityCond(userId, memberIds)),
+    desc(post.createdAt),
+    1,
+    0,
+  );
   if (!rows.length) return null;
+  // 予約投稿: 公開時刻が未来なら作者本人以外には見せない
+  if (rows[0].publishAt && rows[0].publishAt.getTime() > Date.now()) {
+    if (!userId) return null;
+    const a = await db.select({ authorId: post.authorId }).from(post).where(eq(post.id, id)).limit(1);
+    if (a[0]?.authorId !== userId) return null;
+  }
   const [withVote] = await attachVotes(db, rows, userId);
-  return withVote;
+  const [withExtras] = await attachExtras(db, [withVote], userId);
+  return withExtras;
 }

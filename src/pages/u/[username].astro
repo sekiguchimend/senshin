@@ -1,9 +1,9 @@
 ---
 import Base from "../../layouts/Base.astro";
 import { and, eq, desc, or, sql } from "drizzle-orm";
-import { user as userTable, post, comment, community, follow, block, storyItem } from "../../db/schema";
+import { user as userTable, post, comment, community, follow, block, storyItem, saved } from "../../db/schema";
 import { asc } from "drizzle-orm";
-import { dbFromLocals, getUserStats } from "../../lib/queries";
+import { dbFromLocals, getUserStats, getViewerCommunityIds, postVisibilityCond } from "../../lib/queries";
 import Breadcrumb from "../../components/ui/Breadcrumb.astro";
 import ProfileHeader from "../../components/home/ProfileHeader.astro";
 import PostListItem from "../../components/home/PostListItem.astro";
@@ -23,6 +23,10 @@ const u = rows[0];
 
 const stats = await getUserStats(db, u.id);
 
+// 閲覧者の参加グループ。非公開グループの投稿/コメントはメンバー以外には出さない。
+const viewerMemberIds = await getViewerCommunityIds(db, viewer?.id ?? null);
+const visibleToViewer = postVisibilityCond(viewer?.id ?? null, viewerMemberIds);
+
 const posts = await db
   .select({
     id: post.id,
@@ -35,7 +39,7 @@ const posts = await db
   })
   .from(post)
   .innerJoin(community, eq(post.communityId, community.id))
-  .where(and(eq(post.authorId, u.id), eq(post.isDeleted, false)))
+  .where(and(eq(post.authorId, u.id), eq(post.isDeleted, false), visibleToViewer))
   .orderBy(desc(post.createdAt))
   .limit(25);
 
@@ -51,11 +55,33 @@ const comments = await db
   .from(comment)
   .innerJoin(post, eq(comment.postId, post.id))
   .innerJoin(community, eq(post.communityId, community.id))
-  .where(and(eq(comment.authorId, u.id), eq(comment.isDeleted, false)))
+  .where(and(eq(comment.authorId, u.id), eq(comment.isDeleted, false), visibleToViewer))
   .orderBy(desc(comment.createdAt))
   .limit(25);
 
 const isSelf = viewer?.id === u.id;
+
+// プロフィールタブ（投稿/コメント/保存）。保存は本人のみ。
+const tab = (Astro.url.searchParams.get("tab") ?? "posts") as "posts" | "comments" | "saved";
+let savedPosts: any[] = [];
+if (isSelf && tab === "saved") {
+  savedPosts = await db
+    .select({
+      id: post.id,
+      title: post.title,
+      type: post.type,
+      score: post.score,
+      commentCount: post.commentCount,
+      createdAt: post.createdAt,
+      communitySlug: community.slug,
+    })
+    .from(saved)
+    .innerJoin(post, eq(saved.targetId, post.id))
+    .innerJoin(community, eq(post.communityId, community.id))
+    .where(and(eq(saved.userId, u.id), eq(saved.targetType, "post"), eq(post.isDeleted, false), visibleToViewer))
+    .orderBy(desc(saved.createdAt))
+    .limit(25);
+}
 
 // 固定投稿（ハイライト / ストーリー）
 const env = (Astro.locals as any).runtime?.env ?? {};
@@ -97,7 +123,7 @@ if (viewer && !isSelf) {
   };
 }
 ---
-<Base title={`${u.username} — cluchii`}>
+<Base title={`${u.username} — Clutchii`}>
   <div class="profile-page">
     <Breadcrumb items={[{ label: "ホーム", href: "/" }, { label: `@${u.username}` }]} />
 
@@ -115,6 +141,9 @@ if (viewer && !isSelf) {
       relation={relation}
       email={isSelf ? u.email : null}
       banner={u.bannerImage}
+      karma={(u.postKarma ?? 0) + (u.commentKarma ?? 0)}
+      postKarma={u.postKarma ?? 0}
+      commentKarma={u.commentKarma ?? 0}
     />
 
     {isSelf ? (
@@ -136,44 +165,53 @@ if (viewer && !isSelf) {
       </section>
     ) : null}
 
-    <section class="profile-section">
-      <div class="profile-label">投稿</div>
-      {posts.length === 0 ? (
-        <EmptyState illustration="empty" title="まだ投稿がありません" compact />
-      ) : (
-        <div class="profile-list">
-          {posts.map((p) => (
-            <PostListItem
-              id={p.id}
-              title={p.title}
-              type={p.type}
-              communitySlug={p.communitySlug}
-              score={p.score}
-              commentCount={p.commentCount}
-              createdAt={p.createdAt}
-            />
-          ))}
-        </div>
-      )}
-    </section>
+    <div class="board-sort profile-tabs">
+      <a href={`/u/${username}?tab=posts`} class={tab === "posts" ? "is-active" : ""}>投稿</a>
+      <a href={`/u/${username}?tab=comments`} class={tab === "comments" ? "is-active" : ""}>コメント</a>
+      {isSelf && <a href={`/u/${username}?tab=saved`} class={tab === "saved" ? "is-active" : ""}>保存</a>}
+    </div>
 
-    <section class="profile-section">
-      <div class="profile-label">コメント</div>
-      {comments.length === 0 ? (
-        <EmptyState illustration="empty" title="まだコメントがありません" compact />
-      ) : (
-        <div class="profile-list">
-          {comments.map((c) => (
-            <CommentListItem
-              body={c.body}
-              score={c.score}
-              createdAt={c.createdAt}
-              permalink={`/g/${c.communitySlug}/${c.postId}#comments`}
-            />
-          ))}
-        </div>
-      )}
-    </section>
+    {tab === "posts" && (
+      <section class="profile-section">
+        {posts.length === 0 ? (
+          <EmptyState illustration="empty" title="まだ投稿がありません" compact />
+        ) : (
+          <div class="profile-list">
+            {posts.map((p) => (
+              <PostListItem id={p.id} title={p.title} type={p.type} communitySlug={p.communitySlug} score={p.score} commentCount={p.commentCount} createdAt={p.createdAt} />
+            ))}
+          </div>
+        )}
+      </section>
+    )}
+
+    {tab === "comments" && (
+      <section class="profile-section">
+        {comments.length === 0 ? (
+          <EmptyState illustration="empty" title="まだコメントがありません" compact />
+        ) : (
+          <div class="profile-list">
+            {comments.map((c) => (
+              <CommentListItem body={c.body} score={c.score} createdAt={c.createdAt} permalink={`/g/${c.communitySlug}/${c.postId}#comments`} />
+            ))}
+          </div>
+        )}
+      </section>
+    )}
+
+    {tab === "saved" && isSelf && (
+      <section class="profile-section">
+        {savedPosts.length === 0 ? (
+          <EmptyState illustration="empty" title="保存した投稿はありません" compact />
+        ) : (
+          <div class="profile-list">
+            {savedPosts.map((p) => (
+              <PostListItem id={p.id} title={p.title} type={p.type} communitySlug={p.communitySlug} score={p.score} commentCount={p.commentCount} createdAt={p.createdAt} />
+            ))}
+          </div>
+        )}
+      </section>
+    )}
   </div>
 
   <style>

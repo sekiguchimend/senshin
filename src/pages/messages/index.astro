@@ -6,6 +6,6 @@ export const prerender = false;
 const viewer = Astro.locals.user as any;
 if (!viewer) return Astro.redirect("/login");
 ---
-<Base title="メッセージ — cluchii" wide>
+<Base title="メッセージ — Clutchii" wide>
   <Messenger client:load initialUsername={null} variant="page" />
 </Base>

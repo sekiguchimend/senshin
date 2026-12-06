@@ -1,0 +1,27 @@
+---
+import Base from "../../../layouts/Base.astro";
+import Breadcrumb from "../../../components/ui/Breadcrumb.astro";
+import Modmail from "../../../components/Modmail.tsx";
+import { dbFromLocals, getCommunityBySlug } from "../../../lib/queries";
+export const prerender = false;
+
+const user = Astro.locals.user as any;
+if (!user) return Astro.redirect("/login");
+const db = dbFromLocals(Astro.locals);
+const { slug } = Astro.params;
+const cm = await getCommunityBySlug(db, slug!);
+if (!cm) return Astro.rewrite("/404");
+---
+<Base title={`モデメール — g/${cm.slug}`}>
+  <div class="modmail-wrap">
+    <Breadcrumb items={[{ label: "ホーム", href: "/" }, { label: `g/${cm.slug}`, href: `/g/${cm.slug}` }, { label: "モデメール" }]} />
+    <h1 class="modmail-h1">モデメール — g/{cm.slug}</h1>
+    <div class="card" style="padding:12px">
+      <Modmail client:load slug={cm.slug} />
+    </div>
+  </div>
+  <style>
+    .modmail-wrap { max-width: 900px; margin: 0 auto; }
+    .modmail-h1 { font-size: 1.25rem; font-weight: 800; margin: 8px 0 14px; }
+  </style>
+</Base>
