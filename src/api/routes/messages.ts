@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { eq, and, or, desc, asc, sql, inArray } from "drizzle-orm";
+import { eq, and, or, desc, asc, gte, sql, inArray } from "drizzle-orm";
 import type { AppEnv } from "../types";
 import { requireAuth } from "../middleware";
 import { user as userTable, message, conversation, block } from "../../db/schema";
@@ -86,22 +86,26 @@ app.get("/", async (c) => {
   const unreadMap = new Map(unreadRows.map((r) => [r.conversationId, Number(r.n)]));
 
   const encKey = (c.env as any).DM_ENCRYPTION_KEY as string | undefined;
-  const items = [];
-  for (const conv of convs) {
+  // 表示対象（ブロック相手・不明ユーザーを除外）だけに絞り、プレビュー復号は並列化（直列awaitを回避）
+  const visible = convs.filter((conv) => {
     const otherId = conv.user1Id === me.id ? conv.user2Id : conv.user1Id;
-    if (blockedSet.has(otherId)) continue;
-    const other = userMap.get(otherId);
-    if (!other) continue;
-    items.push({
-      username: other.username,
-      name: other.name,
-      image: other.image,
-      lastMessageText: await decryptText(encKey, conv.lastMessageText),
-      lastMessageAt: conv.lastMessageAt,
-      lastFromMe: conv.lastSenderId === me.id,
-      unread: unreadMap.get(conv.id) ?? 0,
-    });
-  }
+    return !blockedSet.has(otherId) && userMap.has(otherId);
+  });
+  const items = await Promise.all(
+    visible.map(async (conv) => {
+      const otherId = conv.user1Id === me.id ? conv.user2Id : conv.user1Id;
+      const other = userMap.get(otherId)!;
+      return {
+        username: other.username,
+        name: other.name,
+        image: other.image,
+        lastMessageText: await decryptText(encKey, conv.lastMessageText),
+        lastMessageAt: conv.lastMessageAt,
+        lastFromMe: conv.lastSenderId === me.id,
+        unread: unreadMap.get(conv.id) ?? 0,
+      };
+    }),
+  );
   return c.json({ conversations: items });
 });
 
@@ -122,6 +126,12 @@ app.get("/:username", async (c) => {
     .limit(1);
   const convId = convRows[0]?.id ?? null;
 
+  // ポーリング時は ?after=<ISO日時> で差分のみ取得（毎回全件を再取得・再復号しない）。
+  // 境界の取りこぼし回避のため gte にし、重複はクライアントの seen セットで除外する。
+  const afterParam = c.req.query("after");
+  const after = afterParam ? new Date(afterParam) : null;
+  const validAfter = after && !isNaN(after.getTime()) ? after : null;
+
   let msgs: any[] = [];
   if (convId) {
     msgs = await db
@@ -133,7 +143,11 @@ app.get("/:username", async (c) => {
         createdAt: message.createdAt,
       })
       .from(message)
-      .where(eq(message.conversationId, convId))
+      .where(
+        validAfter
+          ? and(eq(message.conversationId, convId), gte(message.createdAt, validAfter))
+          : eq(message.conversationId, convId),
+      )
       .orderBy(asc(message.createdAt))
       .limit(200);
   }

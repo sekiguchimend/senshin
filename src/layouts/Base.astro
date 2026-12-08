@@ -6,8 +6,9 @@ interface Props {
   wide?: boolean;
   active?: "home" | "communities" | "search" | "submit" | null;
   heroHeader?: boolean;   // ヘッダーをヒーロー背景に馴染ませる（検索ランディング等）
+  bareMobile?: boolean;   // スマホ時にサイトヘッダーを隠す（DMの全画面表示など）
 }
-const { title = "Clutchii — 掲示板", wide = false, active = null, heroHeader = false } = Astro.props;
+const { title = "Clutchii — 掲示板", wide = false, active = null, heroHeader = false, bareMobile = false } = Astro.props;
 const user = Astro.locals.user;
 const headerUser = user
   ? { username: (user as any).username, name: (user as any).name, image: (user as any).image ?? null }
@@ -56,7 +57,7 @@ const vapidKey = (Astro.locals as any).runtime?.env?.PUBLIC_VAPID_PUBLIC_KEY ?? 
     />
     <link rel="stylesheet" href="/styles.css" />
   </head>
-  <body>
+  <body class={bareMobile ? "mobile-bare" : undefined}>
     <SiteHeader active={active} user={headerUser} searchValue="" heroHeader={heroHeader} />
     <main class={wide ? "container--wide" : "container"}>
       <slot />

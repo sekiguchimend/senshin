@@ -504,10 +504,14 @@ a.chip:hover { background: var(--surface); border-color: var(--border-strong); c
 /* =====================================================================
    ストーリーレール
    ===================================================================== */
-.story-rail { position: relative; }
-.story-track { display: flex; gap: 16px; overflow-x: auto; scroll-behavior: smooth; padding: 4px 2px 6px; scrollbar-width: none; }
+.story-rail { position: relative; margin-top: -8px; }
+.story-track { display: flex; gap: 2px; overflow-x: auto; scroll-behavior: smooth; padding: 4px 16px 6px; scrollbar-width: none;
+  /* 左右の見切れをグラデーションで透明化（端に向かってフェードアウト）。
+     端のアバターが飲まれないよう、フェード幅(16px)と左右paddingを一致させて逃がす。 */
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%); }
 .story-track::-webkit-scrollbar { display: none; }
-.story { flex: none; width: 66px; text-align: center; }
+.story { flex: none; width: 62px; text-align: center; }
 .story__ring {
   display: inline-grid; place-items: center; padding: 4px; border-radius: 50%;
   background: linear-gradient(45deg, #5865F2, #8b5cf6, #d6249f, #fd5949, #fcb045);
@@ -517,12 +521,32 @@ a.chip:hover { background: var(--surface); border-color: var(--border-strong); c
 .story:hover { text-decoration: none; }
 .story:hover .story__name { color: var(--text); }
 .story-nav {
-  position: absolute; top: 18px; right: -8px; width: 30px; height: 30px; border-radius: 50%;
+  position: absolute; top: 20px; width: 30px; height: 30px; border-radius: 50%;
   background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-md);
   display: grid; place-items: center; color: var(--text); cursor: pointer; z-index: 2;
   transition: box-shadow 0.14s var(--ease);
 }
+.story-nav--left { left: -8px; }
+.story-nav--right { right: -8px; }
 .story-nav:hover { box-shadow: var(--shadow-lg); }
+
+/* アイコンを「中央で最大・左右にいくほど小さく」。スクロール連動アニメで、
+   各アイコンがスクロールポート内の中央(50%)に来たとき最大、両端で最小になる。
+   animation-timeline 非対応ブラウザでは等倍のまま（@supports で優雅に劣化）。 */
+@keyframes story-depth {
+  0%   { transform: scale(0.6); }
+  50%  { transform: scale(1.18); }
+  100% { transform: scale(0.6); }
+}
+@supports (animation-timeline: view()) {
+  .story-track { padding-top: 10px; padding-bottom: 10px; }
+  .story-nav { top: 27px; }   /* padding-top が増える分、アバター中央に合わせて下げる */
+  .story {
+    transform-origin: center center;
+    animation: story-depth linear both;
+    animation-timeline: view(inline);
+  }
+}
 
 /* =====================================================================
    フィード投稿カード
@@ -885,7 +909,7 @@ label { font-size: 0.85rem; font-weight: 600; color: var(--text-2); }
 .dm-main__ph-title { font-weight: 700; font-size: 1rem; color: var(--text); margin: 0; }
 .dm-main__ph-sub { font-size: 0.85rem; color: var(--text-3); margin: 0; }
 
-.dm-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--border); flex: none; }
+.dm-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; flex: none; }
 .dm-head__back { display: none; place-items: center; width: 36px; height: 36px; border-radius: var(--pill);
   color: var(--text-2); border: none; background: none; cursor: pointer; }
 .dm-head__back:hover { background: var(--hover); }
@@ -937,6 +961,10 @@ label { font-size: 0.85rem; font-weight: 600; color: var(--text-2); }
     width: auto; height: auto; max-width: none; min-height: 0;
     margin: 0; border: none; border-radius: 0;
   }
+  /* DMページのスマホ表示: 一覧ではヘッダーを残し、スレッドを開いた時だけ
+     サイトヘッダーを隠して最上部から全画面に（dm-app--open = 会話を開いている状態） */
+  body.mobile-bare:has(.dm-app--open) .site-header { display: none; }
+  body.mobile-bare .dm-app--page.dm-app--open { inset: 0; }
   /* ポップアップもスマホでは全画面相当（保険） */
   .dm-app--popup {
     left: 0; right: 0; bottom: 0; top: 52px;
@@ -965,6 +993,12 @@ label { font-size: 0.85rem; font-weight: 600; color: var(--text-2); }
   .header-divider { display: none; }
   .nav-icon { display: none; }
   .nav-burger { display: block; }
+  /* ポップアップはトリガーボタン基準だと、右隣の UserMenu の分だけ右端からズレて
+     画面からはみ出す。スマホではビューポート右上に固定し、画面幅も超えないようにする。 */
+  .nav-burger__pop {
+    position: fixed; top: 58px; right: 12px; left: auto;
+    min-width: 0; width: 248px; max-width: calc(100vw - 24px);
+  }
 
   /* 認証（スマホ）: 1カラム */
   .auth-shell { grid-template-columns: 1fr; margin: 16px auto; max-width: 420px; border-radius: var(--r-lg); }

@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect, useCallback } from "preact/hooks";
-import { ChevronRight, X, Pause, Play } from "lucide-preact";
+import { ChevronLeft, ChevronRight, X, Pause, Play } from "lucide-preact";
 import { api } from "../../lib/client";
 
 interface StoryAuthor {
@@ -41,6 +41,9 @@ export default function StoryRail({ items }: Props) {
 
   function scrollRight() {
     trackRef.current?.scrollBy({ left: 240, behavior: "smooth" });
+  }
+  function scrollLeft() {
+    trackRef.current?.scrollBy({ left: -240, behavior: "smooth" });
   }
 
   const close = useCallback(() => {
@@ -147,9 +150,14 @@ export default function StoryRail({ items }: Props) {
       </div>
 
       {items.length > 5 && (
-        <button type="button" class="story-nav" onClick={scrollRight} aria-label="次を表示">
-          <ChevronRight size={16} />
-        </button>
+        <>
+          <button type="button" class="story-nav story-nav--left" onClick={scrollLeft} aria-label="前を表示">
+            <ChevronLeft size={16} />
+          </button>
+          <button type="button" class="story-nav story-nav--right" onClick={scrollRight} aria-label="次を表示">
+            <ChevronRight size={16} />
+          </button>
+        </>
       )}
 
       {viewer && cur && (

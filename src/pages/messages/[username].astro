@@ -19,6 +19,6 @@ const peerRows = await db
 if (!peerRows.length) return Astro.rewrite("/404");
 if (peerRows[0].id === viewer.id) return Astro.redirect("/messages");
 ---
-<Base title={`${peerRows[0].name ?? peerRows[0].username} — メッセージ`} wide>
+<Base title={`${peerRows[0].name ?? peerRows[0].username} — メッセージ`} wide bareMobile>
   <Messenger client:load initialUsername={username!} variant="page" />
 </Base>

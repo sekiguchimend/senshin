@@ -80,6 +80,8 @@ export default function Messenger({ initialUsername, variant = "page", onClose }
   const seen = useRef<Set<string>>(new Set());
   const activeRef = useRef<string | null>(active);
   activeRef.current = active;
+  const lastAtRef = useRef<string | null>(null); // 開いているスレッドの最新メッセージ時刻（差分ポーリング用）
+  const lastConvAt = useRef(0); // 会話一覧を最後に取得した時刻（毎回の全件復号を避ける）
 
   // 入力の内容に応じて縦幅を自動調整（複数行で伸び、上限で内部スクロール）
   const autosize = useCallback(() => {
@@ -120,6 +122,7 @@ export default function Messenger({ initialUsername, variant = "page", onClose }
         setBlocked(!!data.blocked);
         const incoming = data.messages ?? [];
         seen.current = new Set(incoming.map((m) => m.id));
+        lastAtRef.current = incoming.length ? incoming[incoming.length - 1].createdAt : null;
         setMessages(incoming);
         requestAnimationFrame(scrollToBottom);
         setConversations((prev) =>
@@ -155,6 +158,7 @@ export default function Messenger({ initialUsername, variant = "page", onClose }
   }, [routing]);
 
   useEffect(() => {
+    lastConvAt.current = Date.now();
     void loadConversations();
     if (initialUsername) void loadThread(initialUsername, { showLoading: true });
   }, []);
@@ -197,8 +201,10 @@ export default function Messenger({ initialUsername, variant = "page", onClose }
       const username = activeRef.current;
       let gotFresh = false;
       if (username && !blocked) {
+        // 差分のみ取得（毎回全件を再取得・再復号しない）。初回取得後は after で絞る。
+        const q = lastAtRef.current ? `?after=${encodeURIComponent(lastAtRef.current)}` : "";
         const { ok, data } = await api<{ messages: Msg[]; blocked: boolean }>(
-          `/api/messages/${encodeURIComponent(username)}`,
+          `/api/messages/${encodeURIComponent(username)}${q}`,
         );
         if (!stopped && ok && data && activeRef.current === username) {
           if (data.blocked) setBlocked(true);
@@ -206,6 +212,7 @@ export default function Messenger({ initialUsername, variant = "page", onClose }
           if (fresh.length) {
             gotFresh = true;
             fresh.forEach((m) => seen.current.add(m.id));
+            lastAtRef.current = fresh[fresh.length - 1].createdAt;
             setMessages((prev) => [...prev, ...fresh]);
             requestAnimationFrame(scrollToBottom);
             // 表示中スレッドに新着が来たら既読化（相手からの受信があるときのみ）
@@ -215,7 +222,12 @@ export default function Messenger({ initialUsername, variant = "page", onClose }
           }
         }
       }
-      void loadConversations();
+      // 一覧は毎回全件復号すると重い。新着があった時 or 20秒ごとだけ更新する。
+      const nowMs = Date.now();
+      if (gotFresh || nowMs - lastConvAt.current > 20000) {
+        lastConvAt.current = nowMs;
+        void loadConversations();
+      }
       // 新着ありなら間隔リセット、無ければ徐々に延ばす（アイドルバックオフ: 4s→最大20s）
       delay = gotFresh ? BASE : Math.min(MAX, Math.round(delay * 1.5));
       schedule(delay);
@@ -250,6 +262,7 @@ export default function Messenger({ initialUsername, variant = "page", onClose }
     );
     if (ok && data?.message) {
       seen.current.add(data.message.id);
+      lastAtRef.current = data.message.createdAt;
       setMessages((prev) => [...prev, data.message]);
       setText("");
       requestAnimationFrame(scrollToBottom);
