@@ -5,13 +5,11 @@ import { dbFromLocals, getAllCommunities } from "../lib/queries";
 export const prerender = false;
 
 const user = Astro.locals.user as any;
-// 未ログインはログインへ。オンボーディング済みはホームへ。
 if (!user) return Astro.redirect("/login");
 if (user.onboardedAt) return Astro.redirect("/");
 
 const db = dbFromLocals(Astro.locals);
 const all = await getAllCommunities(db);
-// 公開グループを人数順に上位12件。候補として提示。
 const communities = all
   .filter((c: any) => c.visibility === "public")
   .slice(0, 12)
@@ -29,34 +27,80 @@ const communities = all
     <OnboardingPicker client:load communities={communities} />
   </div>
 
-  <style>
-    .onb-wrap { max-width: 640px; margin: 24px auto; padding: 0 4px; }
-    .onb__head { text-align: center; margin-bottom: 20px; }
-    .onb__title { font-size: 1.5rem; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 8px; }
-    .onb__sub { color: var(--text-2); font-size: 0.92rem; line-height: 1.6; margin: 0; }
-    .onb__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .onb__card {
-      display: flex; align-items: center; gap: 12px; text-align: left;
-      padding: 12px 14px; border: 1.5px solid var(--border); border-radius: var(--r-lg);
-      background: var(--surface); cursor: pointer; transition: border-color .14s, background .14s;
+  <style is:global>
+    .onb-wrap { max-width: 720px; margin: 0 auto; padding: 8px 14px 120px; }
+
+    .onb__hero { text-align: center; padding: 20px 0 22px; }
+    .onb__spark {
+      width: 56px; height: 56px; margin: 0 auto 14px; border-radius: 18px;
+      display: grid; place-items: center; color: var(--ink);
+      background: color-mix(in srgb, var(--ink) 12%, var(--surface));
     }
-    .onb__card:hover { border-color: var(--border-strong); }
-    .onb__card.is-on { border-color: var(--ink); background: color-mix(in srgb, var(--ink) 7%, var(--surface)); }
-    .onb__icon { flex: none; width: 44px; height: 44px; border-radius: 12px; overflow: hidden;
-      display: grid; place-items: center; background: var(--surface-2); }
+    .onb__title { font-size: 1.7rem; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 10px; line-height: 1.25; }
+    .onb__sub { color: var(--text-2); font-size: 0.94rem; line-height: 1.7; margin: 0; }
+    .onb__brk { display: none; }
+
+    .onb__grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .onb__card {
+      position: relative; display: flex; flex-direction: column; align-items: center; text-align: center;
+      gap: 2px; padding: 18px 12px 14px; border: 1.5px solid var(--border); border-radius: 18px;
+      background: var(--surface); cursor: pointer;
+      transition: border-color .15s var(--ease), background .15s var(--ease), transform .12s var(--ease), box-shadow .15s var(--ease);
+    }
+    .onb__card:hover { border-color: var(--border-strong); transform: translateY(-2px); }
+    .onb__card:active { transform: translateY(0); }
+    .onb__card.is-on {
+      border-color: var(--ink);
+      background: color-mix(in srgb, var(--ink) 8%, var(--surface));
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 16%, transparent);
+    }
+
+    .onb__icon {
+      width: 60px; height: 60px; border-radius: 16px; overflow: hidden; margin-bottom: 10px;
+      display: grid; place-items: center; background: var(--surface-2); flex: none;
+    }
     .onb__icon img { width: 100%; height: 100%; object-fit: cover; }
-    .onb__iconph { font-weight: 800; color: var(--text-2); }
-    .onb__info { min-width: 0; display: flex; flex-direction: column; flex: 1; }
-    .onb__name { font-weight: 700; font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .onb__meta { color: var(--text-3); font-size: 0.78rem; }
-    .onb__check { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
-      font-weight: 800; color: var(--text-3); background: var(--surface-2); }
-    .onb__card.is-on .onb__check { color: #fff; background: var(--ink); }
-    .onb__actions { display: flex; gap: 10px; justify-content: space-between; align-items: center;
-      margin-top: 22px; position: sticky; bottom: 0; padding: 12px 0; background: var(--bg); }
-    .onb__actions .btn--primary { flex: 1; height: 46px; }
-    @media (max-width: 520px) {
-      .onb__grid { grid-template-columns: 1fr; }
+    .onb__iconph { font-weight: 800; font-size: 1.3rem; color: var(--text-2); }
+
+    .onb__name {
+      font-weight: 700; font-size: 0.95rem; line-height: 1.3; color: var(--text);
+      max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .onb__meta { color: var(--text-3); font-size: 0.76rem; margin-top: 2px; }
+
+    .onb__badge {
+      position: absolute; top: 9px; right: 9px; width: 24px; height: 24px; border-radius: 50%;
+      display: grid; place-items: center; font-size: 13px; font-weight: 800; color: #fff;
+      background: var(--ink); box-shadow: 0 1px 4px rgba(0,0,0,.18);
+    }
+
+    .onb__empty { text-align: center; color: var(--text-3); padding: 30px 0; }
+
+    /* 下部固定アクションバー */
+    .onb__bar {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+      display: flex; align-items: center; gap: 12px;
+      max-width: 720px; margin: 0 auto; padding: 14px 16px;
+      background: color-mix(in srgb, var(--bg) 88%, transparent);
+      backdrop-filter: blur(10px); border-top: 1px solid var(--border);
+    }
+    .onb__skip {
+      border: none; background: none; color: var(--text-3); font-weight: 700; font-size: 0.9rem;
+      padding: 10px 6px; cursor: pointer; flex: none;
+    }
+    .onb__skip:hover { color: var(--text); }
+    .onb__go {
+      flex: 1; height: 50px; border: none; border-radius: 999px; cursor: pointer;
+      background: var(--ink); color: var(--surface); font-weight: 800; font-size: 0.95rem;
+      transition: opacity .15s var(--ease);
+    }
+    .onb__go:hover { opacity: 0.9; }
+    .onb__go:disabled { opacity: 0.6; cursor: default; }
+
+    @media (max-width: 560px) {
+      .onb__grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+      .onb__title { font-size: 1.4rem; }
+      .onb__bar { padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); }
     }
   </style>
 </Base>
