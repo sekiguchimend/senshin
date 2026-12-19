@@ -2,6 +2,7 @@
 import Base from "../layouts/Base.astro";
 import Breadcrumb from "../components/ui/Breadcrumb.astro";
 import SettingsForm from "../components/SettingsForm.tsx";
+import TwoFactorSettings from "../components/TwoFactorSettings.tsx";
 export const prerender = false;
 
 const viewer = Astro.locals.user as any;
@@ -23,11 +24,17 @@ const initial = {
     <div class="card settings-card">
       <SettingsForm client:load initial={initial} />
     </div>
+
+    <h2 class="settings-subtitle">セキュリティ</h2>
+    <div class="card settings-card">
+      <TwoFactorSettings client:load enabled={!!viewer.twoFactorEnabled} />
+    </div>
   </div>
 
   <style>
     .settings-wrap { max-width: 640px; margin: 0 auto; }
     .settings-title { font-size: 1.3rem; font-weight: 800; margin: 8px 0 14px; }
+    .settings-subtitle { font-size: 1rem; font-weight: 800; margin: 22px 0 10px; }
     .settings-card { padding: 4px 18px; }
     /* スマホ: カード形式をやめてフラットに */
     @media (max-width: 560px) {

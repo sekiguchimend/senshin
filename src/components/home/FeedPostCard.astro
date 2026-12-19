@@ -70,9 +70,12 @@ const galleryUrls = post.images && post.images.length > 1 ? post.images.map(medi
 ---
 <article class="card postcard">
   <header class="postcard__head">
-    <Avatar src={post.communityIcon ?? null} name={post.communitySlug} size={28} square href={`/g/${post.communitySlug}`} />
+    <Avatar src={post.communityIcon ?? null} name={post.communityTitle ?? post.communitySlug} size={28} square href={`/g/${post.communitySlug}`} />
     <div class="postcard__crumb u-grow u-truncate">
-      <a href={`/g/${post.communitySlug}`} class="postcard__comm">g/{post.communitySlug}</a>
+      <a href={`/g/${post.communitySlug}`} class="postcard__comm">
+        {post.communityTitle ?? `g/${post.communitySlug}`}
+        {post.communityTitle && <span class="postcard__commslug">g/{post.communitySlug}</span>}
+      </a>
       <span class="postcard__dot" aria-hidden="true"></span>
       <Avatar src={post.authorImage ?? null} name={post.authorName} size={18} href={`/u/${post.authorName}`} class="postcard__byavatar" />
       <span class="postcard__by"><a href={`/u/${post.authorName}`}>{post.authorName}</a> · {timeAgo(post.createdAt)}{post.editedAt ? " · 編集済み" : ""}</span>
@@ -179,6 +182,7 @@ const galleryUrls = post.images && post.images.length > 1 ? post.images.map(medi
     .postcard__crumb { display: flex; align-items: center; gap: 7px; font-size: 0.8rem; min-width: 0; }
     .postcard__comm { font-weight: 700; color: var(--text); }
     .postcard__comm:hover { text-decoration: underline; }
+    .postcard__commslug { margin-left: 6px; font-weight: 500; color: var(--text-3); font-size: 0.86em; }
     .postcard__by { color: var(--text-3); }
     .postcard__by a { color: var(--text-3); }
     .postcard__by a:hover { color: var(--text); }

@@ -769,6 +769,10 @@ export const twoFactor = sqliteTable("two_factor", {
     .references(() => user.id, { onDelete: "cascade" }),
   secret: text("secret").notNull(),
   backupCodes: text("backup_codes").notNull(),
+  // 検証状態・総当たり対策（better-auth twoFactor プラグイン 1.7.x が使用）
+  verified: integer("verified", { mode: "boolean" }).notNull().default(true),
+  failedVerificationCount: integer("failed_verification_count").notNull().default(0),
+  lockedUntil: integer("locked_until", { mode: "timestamp" }),
 });
 
 // =====================================================================

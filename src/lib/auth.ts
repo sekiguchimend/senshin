@@ -1,5 +1,6 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { twoFactor } from "better-auth/plugins";
 import { eq } from "drizzle-orm";
 import { createDb, schema } from "../db";
 import { sendVerificationMail, sendResetMail } from "./email";
@@ -39,6 +40,9 @@ export function createAuth(env: CloudflareEnv) {
 
   return betterAuth({
     ...(Object.keys(socialProviders).length ? { socialProviders } : {}),
+    // 二要素認証（TOTP）。/api/auth/two-factor/* を提供し、2FA 有効時はログインで
+    // twoFactorRedirect を返す。バックアップコードは BETTER_AUTH_SECRET で暗号化。
+    plugins: [twoFactor({ issuer: "Clutchii" })],
     databaseHooks: {
       user: {
         create: {
@@ -71,6 +75,7 @@ export function createAuth(env: CloudflareEnv) {
         session: schema.session,
         account: schema.account,
         verification: schema.verification,
+        twoFactor: schema.twoFactor,
       },
     }),
     emailAndPassword: {
