@@ -30,6 +30,8 @@ import CommunityList from "../components/home/CommunityList.astro";
 export const prerender = false;
 
 const user = Astro.locals.user as any;
+// 初回ログイン（未オンボーディング）は興味グループ選択へ誘導。スキップ可。
+if (user && !user.onboardedAt) return Astro.redirect("/onboarding");
 const db = dbFromLocals(Astro.locals);
 
 const url = new URL(Astro.request.url);

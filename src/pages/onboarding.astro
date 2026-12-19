@@ -1,0 +1,62 @@
+---
+import Base from "../layouts/Base.astro";
+import OnboardingPicker from "../components/OnboardingPicker.tsx";
+import { dbFromLocals, getAllCommunities } from "../lib/queries";
+export const prerender = false;
+
+const user = Astro.locals.user as any;
+// 未ログインはログインへ。オンボーディング済みはホームへ。
+if (!user) return Astro.redirect("/login");
+if (user.onboardedAt) return Astro.redirect("/");
+
+const db = dbFromLocals(Astro.locals);
+const all = await getAllCommunities(db);
+// 公開グループを人数順に上位12件。候補として提示。
+const communities = all
+  .filter((c: any) => c.visibility === "public")
+  .slice(0, 12)
+  .map((c: any) => ({
+    id: c.id,
+    slug: c.slug,
+    title: c.title,
+    description: c.description ?? null,
+    iconImage: c.iconImage ?? null,
+    memberCount: c.memberCount ?? 0,
+  }));
+---
+<Base title="ようこそ — Clutchii">
+  <div class="onb-wrap">
+    <OnboardingPicker client:load communities={communities} />
+  </div>
+
+  <style>
+    .onb-wrap { max-width: 640px; margin: 24px auto; padding: 0 4px; }
+    .onb__head { text-align: center; margin-bottom: 20px; }
+    .onb__title { font-size: 1.5rem; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 8px; }
+    .onb__sub { color: var(--text-2); font-size: 0.92rem; line-height: 1.6; margin: 0; }
+    .onb__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .onb__card {
+      display: flex; align-items: center; gap: 12px; text-align: left;
+      padding: 12px 14px; border: 1.5px solid var(--border); border-radius: var(--r-lg);
+      background: var(--surface); cursor: pointer; transition: border-color .14s, background .14s;
+    }
+    .onb__card:hover { border-color: var(--border-strong); }
+    .onb__card.is-on { border-color: var(--ink); background: color-mix(in srgb, var(--ink) 7%, var(--surface)); }
+    .onb__icon { flex: none; width: 44px; height: 44px; border-radius: 12px; overflow: hidden;
+      display: grid; place-items: center; background: var(--surface-2); }
+    .onb__icon img { width: 100%; height: 100%; object-fit: cover; }
+    .onb__iconph { font-weight: 800; color: var(--text-2); }
+    .onb__info { min-width: 0; display: flex; flex-direction: column; flex: 1; }
+    .onb__name { font-weight: 700; font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .onb__meta { color: var(--text-3); font-size: 0.78rem; }
+    .onb__check { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
+      font-weight: 800; color: var(--text-3); background: var(--surface-2); }
+    .onb__card.is-on .onb__check { color: #fff; background: var(--ink); }
+    .onb__actions { display: flex; gap: 10px; justify-content: space-between; align-items: center;
+      margin-top: 22px; position: sticky; bottom: 0; padding: 12px 0; background: var(--bg); }
+    .onb__actions .btn--primary { flex: 1; height: 46px; }
+    @media (max-width: 520px) {
+      .onb__grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</Base>

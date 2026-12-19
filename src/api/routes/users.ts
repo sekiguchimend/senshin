@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { eq, and, desc, sql } from "drizzle-orm";
+import { eq, and, desc, sql, inArray } from "drizzle-orm";
 import type { AppEnv } from "../types";
 import { requireAuth } from "../middleware";
 import {
@@ -7,6 +7,7 @@ import {
   post,
   comment,
   community,
+  communityMember,
   follow,
   block,
 } from "../../db/schema";
@@ -18,6 +19,41 @@ import { rateLimit } from "../../lib/ratelimit";
 
 // /api/users
 const app = new Hono<AppEnv>();
+
+// オンボーディング完了: 選んだ興味グループに参加し、onboarded_at を記録。
+// communityIds 空（スキップ）でも完了扱いにして再誘導を止める。
+app.post("/me/onboarding", requireAuth, async (c) => {
+  const db = c.get("db");
+  const me = c.get("user")!;
+  const body = await c.req.json().catch(() => ({}));
+  const ids = Array.isArray(body?.communityIds)
+    ? (body.communityIds as unknown[]).filter((x): x is string => typeof x === "string").slice(0, 30)
+    : [];
+
+  if (ids.length) {
+    // 公開グループのみ参加可。存在チェックしてから join。
+    const comms = await db
+      .select({ id: community.id })
+      .from(community)
+      .where(and(inArray(community.id, ids), eq(community.visibility, "public")));
+    for (const cm of comms) {
+      const inserted = await db
+        .insert(communityMember)
+        .values({ id: genId("mbr"), communityId: cm.id, userId: me.id, role: "member" })
+        .onConflictDoNothing()
+        .returning({ id: communityMember.id });
+      if (inserted.length) {
+        await db
+          .update(community)
+          .set({ memberCount: sql`${community.memberCount} + 1` })
+          .where(eq(community.id, cm.id));
+      }
+    }
+  }
+  // 完了を記録（スキップでも）
+  await db.update(userTable).set({ onboardedAt: new Date() }).where(eq(userTable.id, me.id));
+  return c.json({ ok: true, joined: ids.length });
+});
 
 // プロフィール更新スキーマ（部分更新）
 const updateMeSchema = z.object({

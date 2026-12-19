@@ -38,6 +38,8 @@ export const user = sqliteTable("user", {
   isAdmin: integer("is_admin", { mode: "boolean" }).notNull().default(false),
   // 二要素認証（better-auth twoFactor プラグインが使用）
   twoFactorEnabled: integer("two_factor_enabled", { mode: "boolean" }).notNull().default(false),
+  // オンボーディング完了時刻（null=未完了。初回ログイン時に興味グループ選択へ誘導）
+  onboardedAt: integer("onboarded_at", { mode: "timestamp" }),
   createdAt: integer("created_at", { mode: "timestamp" })
     .notNull()
     .default(sql`(unixepoch())`),
