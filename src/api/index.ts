@@ -92,7 +92,7 @@ app.use("*", async (c, next) => {
 const AUTH_LIMITS: Record<string, { limit: number; windowSec: number }> = {
   "sign-in/email": { limit: 10, windowSec: 60 },
   "sign-up/email": { limit: 5, windowSec: 60 },
-  "forget-password": { limit: 5, windowSec: 3600 },
+  "request-password-reset": { limit: 5, windowSec: 3600 },
   "send-verification-email": { limit: 5, windowSec: 3600 },
   "two-factor/verify-totp": { limit: 10, windowSec: 60 },
 };

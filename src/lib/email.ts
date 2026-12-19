@@ -30,11 +30,20 @@ function resetHtml(url: string): string {
 async function sendMail(env: CloudflareEnv, to: string, subject: string, html: string, devLabel: string, link: string): Promise<void> {
   const key = (env as any).RESEND_API_KEY as string | undefined;
   const from = (env as any).MAIL_FROM as string | undefined;
-  const isDev = (env.PUBLIC_APP_URL || "").startsWith("http://");
+  // ローカル開発判定: BETTER_AUTH_URL が localhost を指すか、アプリ URL が http://。
+  // wrangler.toml の [vars] により PUBLIC_APP_URL/MAIL_FROM はローカルにも読み込まれ
+  // 「メール構成済み」扱いになるため、BETTER_AUTH_URL(.dev.vars) で実環境を判別する。
+  const authUrl = ((env as any).BETTER_AUTH_URL || "") as string;
+  const appUrl = (env.PUBLIC_APP_URL || "") as string;
+  const isDev = /localhost|127\.0\.0\.1/.test(authUrl) || appUrl.startsWith("http://");
+  // ローカル開発では実送信せずリンクをログ出力（Resend のドメイン/宛先制限を回避し検証可能に）。
+  // 本番ではトークン付きリンクを絶対にログへ残さない。
+  if (isDev) {
+    console.log(`[email:dev] ${devLabel}（${to}）: ${link}`);
+    return;
+  }
   if (!key || !from) {
-    // ローカル開発時のみリンクをログ出力（本番ではトークンを絶対にログに残さない）
-    if (isDev) console.log(`[email:dev] ${devLabel}（${to}）: ${link}`);
-    else console.error(`[email] 送信先未設定のためメールを送れませんでした（${to} / ${subject}）`);
+    console.error(`[email] 送信先未設定のためメールを送れませんでした（${to} / ${subject}）`);
     return;
   }
   try {

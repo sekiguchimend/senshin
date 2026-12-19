@@ -7,16 +7,15 @@ Astro.response.status = 404;
 ---
 <Base title="ページが見つかりません — Clutchii">
   <div class="notfound">
-    <div class="card">
-      <EmptyState
-        illustration="notfound"
-        title="404 — ページが見つかりません"
-        message="お探しのページは移動または削除された可能性があります。URL をご確認ください。"
-      >
-        <LinkButton href="/">ホームへ戻る</LinkButton>
-        <LinkButton href="/groups" variant="outline">グループを探す</LinkButton>
-      </EmptyState>
-    </div>
+    <EmptyState
+      illustration="notfound"
+      size={340}
+      title="404 — ページが見つかりません"
+      message="お探しのページは移動または削除された可能性があります。URL をご確認ください。"
+    >
+      <LinkButton href="/">ホームへ戻る</LinkButton>
+      <LinkButton href="/groups" variant="outline">グループを探す</LinkButton>
+    </EmptyState>
   </div>
 
   <style>
