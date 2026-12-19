@@ -7,6 +7,7 @@ import Breadcrumb from "../../../components/ui/Breadcrumb.astro";
 import { and, eq } from "drizzle-orm";
 import { communityMember, community as communityTable, user as userTable } from "../../../db/schema";
 import { dbFromLocals, getPostDetail } from "../../../lib/queries";
+import { bumpOpen, recordAffinity } from "../../../lib/feed-signals";
 export const prerender = false;
 
 const user = Astro.locals.user as any;
@@ -17,6 +18,10 @@ const post = await getPostDetail(db, postId!, user?.id ?? null);
 if (!post || post.communitySlug !== slug) {
   return Astro.rewrite("/404");
 }
+
+// フィードアルゴリズム: 開封を記録（反応率の強いポジ signal）＋興味の親和性を更新。best-effort。
+await bumpOpen(db, post.id);
+if (user && (post as any).communityId) await recordAffinity(db, user.id, (post as any).communityId, "open");
 
 // クロスポスト元
 const crosspostOrigin = post.crosspostOfId ? await getPostDetail(db, post.crosspostOfId, user?.id ?? null) : null;

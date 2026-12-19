@@ -6,6 +6,7 @@ import { vote, post, comment, user as userTable } from "../../db/schema";
 import { voteSchema } from "../../lib/validation";
 import { genId } from "../../lib/utils";
 import { rateLimit } from "../../lib/ratelimit";
+import { recordAffinity } from "../../lib/feed-signals";
 
 // /api/vote
 const app = new Hono<AppEnv>();
@@ -110,6 +111,16 @@ app.post("/", requireAuth, async (c) => {
         )
         .where(eq(userTable.id, authorId));
     }
+  }
+
+  // 興味の親和性を更新（投稿への投票のみ。up=関心+, down=関心-）。best-effort。
+  if (targetType === "post" && next !== 0) {
+    const prow = await db
+      .select({ cid: post.communityId })
+      .from(post)
+      .where(eq(post.id, targetId))
+      .limit(1);
+    if (prow[0]?.cid) await recordAffinity(db, u.id, prow[0].cid, next > 0 ? "upvote" : "downvote");
   }
 
   // 最新スコアを返す

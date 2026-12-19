@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, index, unique, check } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, real, index, unique, check, primaryKey } from "drizzle-orm/sqlite-core";
 import { relations, sql } from "drizzle-orm";
 
 // =====================================================================
@@ -179,6 +179,9 @@ export const post = sqliteTable(
     crosspostOfId: text("crosspost_of_id"), // クロスポスト元の投稿ID（アプリ側でFK担保）
     score: integer("score").notNull().default(0), // up - down の集計
     commentCount: integer("comment_count").notNull().default(0),
+    // フィードアルゴリズム用の表示/開封カウント（反応率＝反応数÷表示数 の分母）
+    impressions: integer("impressions").notNull().default(0),
+    opens: integer("opens").notNull().default(0),
     flairId: text("flair_id"), // 投稿フレア（flair.id、FKはアプリ側で担保）
     isNsfw: integer("is_nsfw", { mode: "boolean" }).notNull().default(false),
     isSpoiler: integer("is_spoiler", { mode: "boolean" }).notNull().default(false),
@@ -774,6 +777,28 @@ export const twoFactor = sqliteTable("two_factor", {
   failedVerificationCount: integer("failed_verification_count").notNull().default(0),
   lockedUntil: integer("locked_until", { mode: "timestamp" }),
 });
+
+// 興味の親和性: ユーザー×グループの重み（反応するたび加算、日次で減衰想定）。
+// フィードの個人化（似た系統の投稿を上げる）に使う。
+export const userAffinity = sqliteTable(
+  "user_affinity",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    communityId: text("community_id")
+      .notNull()
+      .references(() => community.id, { onDelete: "cascade" }),
+    weight: real("weight").notNull().default(0),
+    updatedAt: integer("updated_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (t) => ({
+    pk: primaryKey({ columns: [t.userId, t.communityId] }),
+    userIdx: index("user_affinity_user_idx").on(t.userId),
+  }),
+);
 
 // =====================================================================
 // リレーション定義 (Drizzle のリレーショナルクエリ用)

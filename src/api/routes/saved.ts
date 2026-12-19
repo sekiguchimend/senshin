@@ -4,6 +4,7 @@ import type { AppEnv } from "../types";
 import { requireAuth } from "../middleware";
 import { saved, post, comment } from "../../db/schema";
 import { genId } from "../../lib/utils";
+import { recordAffinity } from "../../lib/feed-signals";
 
 // /api/saved : 投稿/コメントの保存（ブックマーク）トグル
 const app = new Hono<AppEnv>();
@@ -43,6 +44,12 @@ app.post("/:targetType/:targetId", async (c) => {
     .insert(saved)
     .values({ id: genId("save"), userId: me.id, targetType, targetId })
     .onConflictDoNothing();
+
+  // 興味の親和性を更新（保存=最も強い関心シグナル）。投稿のみ・best-effort。
+  if (targetType === "post") {
+    const prow = await db.select({ cid: post.communityId }).from(post).where(eq(post.id, targetId)).limit(1);
+    if (prow[0]?.cid) await recordAffinity(db, me.id, prow[0].cid, "save");
+  }
   return c.json({ saved: true });
 });
 

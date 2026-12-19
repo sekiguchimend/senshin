@@ -6,6 +6,7 @@ import { comment, post, community, communityMember, user as userTable, vote, blo
 import { createCommentSchema } from "../../lib/validation";
 import { genId } from "../../lib/utils";
 import { rateLimit } from "../../lib/ratelimit";
+import { recordAffinity } from "../../lib/feed-signals";
 import { notify, notifyMentions } from "../../lib/notify";
 import { isBanned } from "../permissions";
 
@@ -202,6 +203,9 @@ app.post("/", requireAuth, async (c) => {
     .update(post)
     .set({ commentCount: sql`${post.commentCount} + 1` })
     .where(eq(post.id, postId));
+
+  // 興味の親和性を更新（コメント=強い関心シグナル）。best-effort。
+  if (p[0].communityId) await recordAffinity(db, u.id, p[0].communityId, "comment");
 
   // ───────── 通知 ─────────
   const excerpt = parsed.data.body.slice(0, 140);

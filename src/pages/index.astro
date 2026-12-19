@@ -42,7 +42,7 @@ const feedScope = (url.searchParams.get("feed") ?? (user ? "home" : "all")) as "
 // 互いに独立な読み取りを並列実行（D1 ラウンドトリップの直列化を解消）。
 let [rawFeed, trendingRaw, communities, activeAuthors, storyAuthorList, stats, myComm] =
   await Promise.all([
-    getFeed(db, { sort, limit, offset: (page - 1) * limit, viewerId: user?.id ?? null, showNsfw: !!user?.showNsfw, subscribedOnly: feedScope === "home" && !!user }),
+    getFeed(db, { sort, limit, offset: (page - 1) * limit, viewerId: user?.id ?? null, showNsfw: !!user?.showNsfw, subscribedOnly: feedScope === "home" && !!user, countImpressions: sort === "hot" }),
     getFeed(db, { sort: "top", limit: 5, offset: 0, viewerId: user?.id ?? null, showNsfw: !!user?.showNsfw }),
     getAllCommunities(db),
     getActiveAuthors(db, 14),
@@ -54,7 +54,7 @@ let [rawFeed, trendingRaw, communities, activeAuthors, storyAuthorList, stats, m
 // 購読フィードが空（未購読 or 投稿なし）なら全体フィードにフォールバック
 let feedFellBack = false;
 if (feedScope === "home" && user && rawFeed.length === 0) {
-  rawFeed = await getFeed(db, { sort, limit, offset: (page - 1) * limit, viewerId: user.id, showNsfw: !!user.showNsfw });
+  rawFeed = await getFeed(db, { sort, limit, offset: (page - 1) * limit, viewerId: user.id, showNsfw: !!user.showNsfw, countImpressions: sort === "hot" });
   feedFellBack = true;
 }
 

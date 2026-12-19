@@ -22,6 +22,7 @@ const rawFeed = await getFeed(db, {
   viewerId: user?.id ?? null,
   showNsfw: !!user?.showNsfw,
   subscribedOnly: feedScope === "home" && !!user,
+  countImpressions: sort === "hot",
 });
 const posts = await attachExtras(db, await attachVotes(db, rawFeed, user?.id ?? null), user?.id ?? null);
 const viewer = user ? { username: user.username, name: user.name, image: user.image ?? null } : null;

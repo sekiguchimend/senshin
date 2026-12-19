@@ -3,6 +3,7 @@ import { createDb, type DB } from "../db";
 import { post, community, user as userTable, vote, comment, communityMember, storyItem, saved, block, flair, postHide, pollOption, pollVote, postImage } from "../db/schema";
 import { asc } from "drizzle-orm";
 import { hotScore } from "./utils";
+import { feedScore, loadViewerContext, bumpImpressions } from "./feed-signals";
 
 // SSR ページから使う読み取りクエリ。API と同じ D1 を直接参照する。
 
@@ -20,6 +21,10 @@ export interface FeedPost {
   imageKey: string | null;
   score: number;
   commentCount: number;
+  impressions?: number;
+  opens?: number;
+  communityId?: string;
+  authorId?: string;
   createdAt: Date;
   isNsfw: boolean;
   isSpoiler: boolean;
@@ -51,6 +56,10 @@ async function selectPosts(db: DB, where: any, order: any, limit: number, offset
       imageKey: post.imageKey,
       score: post.score,
       commentCount: post.commentCount,
+      impressions: post.impressions,
+      opens: post.opens,
+      communityId: post.communityId,
+      authorId: post.authorId,
       createdAt: post.createdAt,
       isNsfw: post.isNsfw,
       isSpoiler: post.isSpoiler,
@@ -141,6 +150,7 @@ export async function getFeed(
     viewerId?: string | null;
     showNsfw?: boolean;
     subscribedOnly?: boolean; // 購読グループに限定（パーソナライズフィード）
+    countImpressions?: boolean; // hot 配信時に表示数を加算（メインフィードのみ true）
   },
 ): Promise<Omit<FeedPost, "userVote">[]> {
   const conds: any[] = [eq(post.isDeleted, false)];
@@ -188,14 +198,47 @@ export async function getFeed(
     recent.sort((a, b) => risingScore(b) - risingScore(a));
     return recent.slice(opts.offset, opts.offset + opts.limit);
   }
-  // hot（固定投稿を先頭に、その後 hotScore 順）。ページに応じて候補ウィンドウを拡張。
+  // hot = フィードアルゴリズム本体。反応率(ベイズ)×鮮度 + 探索 + 個人化(親和性/フォロー) で並べる。
+  // ページに応じて候補ウィンドウを拡張（新しめを広めに取り、スコアで並べ替える）。
   const windowSize = Math.min(1000, (opts.offset + opts.limit) * 3 + 200);
   const candidates = await selectPosts(db, where, desc(post.createdAt), windowSize, 0);
-  candidates.sort((a, b) => {
-    if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
-    return hotScore(b.score, b.createdAt) - hotScore(a.score, a.createdAt);
+  const ctx = await loadViewerContext(db, opts.viewerId ?? null);
+  const now = Date.now();
+  // スコアは一度だけ計算（比較のたびの再計算を避ける）
+  const scored = candidates.map((p) => ({ p, s: feedScore(p as any, ctx, now) }));
+  scored.sort((a, b) => {
+    if (a.p.isPinned !== b.p.isPinned) return a.p.isPinned ? -1 : 1;
+    return b.s - a.s;
   });
-  return candidates.slice(opts.offset, opts.offset + opts.limit);
+  // 多様性キャップ: 同一著者/同一グループの連続・偏りを抑える（上限超過分は後方へ回す）。
+  // 単一グループしか無い場合などは自然にそのままの順になる（害なし）。
+  const MAX_PER_AUTHOR = 3;
+  const MAX_PER_COMMUNITY = 6;
+  const kept: typeof scored = [];
+  const overflow: typeof scored = [];
+  const authorCount = new Map<string, number>();
+  const commCount = new Map<string, number>();
+  for (const x of scored) {
+    if (x.p.isPinned) { kept.push(x); continue; }
+    const a = (x.p as any).authorId ?? "";
+    const cm = (x.p as any).communityId ?? "";
+    const an = authorCount.get(a) ?? 0;
+    const cn = commCount.get(cm) ?? 0;
+    if (an < MAX_PER_AUTHOR && cn < MAX_PER_COMMUNITY) {
+      kept.push(x);
+      authorCount.set(a, an + 1);
+      commCount.set(cm, cn + 1);
+    } else {
+      overflow.push(x);
+    }
+  }
+  const ordered = kept.concat(overflow);
+  const pageItems = ordered.slice(opts.offset, opts.offset + opts.limit).map((x) => x.p);
+  // 配信した投稿の表示数を加算（反応率の分母）。メインフィードのみ・best-effort。
+  if (opts.countImpressions && pageItems.length) {
+    await bumpImpressions(db, pageItems.map((p) => p.id));
+  }
+  return pageItems;
 }
 
 function risingScore(p: { score: number; createdAt: Date }): number {
