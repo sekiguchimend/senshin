@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { eq, and, desc, sql, inArray } from "drizzle-orm";
+import { eq, and, desc, sql, inArray, ne } from "drizzle-orm";
 import type { AppEnv } from "../types";
 import { requireAuth } from "../middleware";
 import {
@@ -8,6 +8,7 @@ import {
   comment,
   community,
   communityMember,
+  userAffinity,
   follow,
   block,
 } from "../../db/schema";
@@ -20,8 +21,11 @@ import { rateLimit } from "../../lib/ratelimit";
 // /api/users
 const app = new Hono<AppEnv>();
 
-// オンボーディング完了: 選んだ興味グループに参加し、onboarded_at を記録。
-// communityIds 空（スキップ）でも完了扱いにして再誘導を止める。
+// オンボーディング完了: フィードアルゴリズムの2つの個人化信号をまとめてブートストラップする。
+//   ① 興味グループに参加 + user_affinity をシード（ランキング個人化の初期値）
+//   ② おすすめユーザーをフォロー（フォロー・ブーストの初期値）
+// どちらも空（スキップ）でも完了扱いにして再誘導を止める。
+const ONBOARD_AFFINITY = 4; // 参加グループに与える初期の興味重み
 app.post("/me/onboarding", requireAuth, async (c) => {
   const db = c.get("db");
   const me = c.get("user")!;
@@ -29,9 +33,12 @@ app.post("/me/onboarding", requireAuth, async (c) => {
   const ids = Array.isArray(body?.communityIds)
     ? (body.communityIds as unknown[]).filter((x): x is string => typeof x === "string").slice(0, 30)
     : [];
+  const follows = Array.isArray(body?.followUsernames)
+    ? (body.followUsernames as unknown[]).filter((x): x is string => typeof x === "string").slice(0, 30)
+    : [];
 
+  // ① 興味グループ参加 + 親和性シード
   if (ids.length) {
-    // 公開グループのみ参加可。存在チェックしてから join。
     const comms = await db
       .select({ id: community.id })
       .from(community)
@@ -43,16 +50,41 @@ app.post("/me/onboarding", requireAuth, async (c) => {
         .onConflictDoNothing()
         .returning({ id: communityMember.id });
       if (inserted.length) {
-        await db
-          .update(community)
-          .set({ memberCount: sql`${community.memberCount} + 1` })
-          .where(eq(community.id, cm.id));
+        await db.update(community).set({ memberCount: sql`${community.memberCount} + 1` }).where(eq(community.id, cm.id));
+      }
+      // ランキング個人化の初期信号（反応を待たずに「このグループに興味あり」を効かせる）
+      await db
+        .insert(userAffinity)
+        .values({ userId: me.id, communityId: cm.id, weight: ONBOARD_AFFINITY })
+        .onConflictDoUpdate({
+          target: [userAffinity.userId, userAffinity.communityId],
+          set: { weight: sql`max(${userAffinity.weight}, ${ONBOARD_AFFINITY})`, updatedAt: new Date() },
+        });
+    }
+  }
+
+  // ② おすすめユーザーをフォロー（自分は除外・公開ユーザーのみ）
+  if (follows.length) {
+    const targets = await db
+      .select({ id: userTable.id })
+      .from(userTable)
+      .where(and(inArray(userTable.username, follows), ne(userTable.id, me.id)));
+    for (const t of targets) {
+      const ins = await db
+        .insert(follow)
+        .values({ id: genId("follow"), followerId: me.id, followingId: t.id })
+        .onConflictDoNothing()
+        .returning({ id: follow.id });
+      if (ins.length) {
+        await db.update(userTable).set({ followingCount: sql`${userTable.followingCount} + 1` }).where(eq(userTable.id, me.id));
+        await db.update(userTable).set({ followerCount: sql`${userTable.followerCount} + 1` }).where(eq(userTable.id, t.id));
       }
     }
   }
+
   // 完了を記録（スキップでも）
   await db.update(userTable).set({ onboardedAt: new Date() }).where(eq(userTable.id, me.id));
-  return c.json({ ok: true, joined: ids.length });
+  return c.json({ ok: true, joined: ids.length, followed: follows.length });
 });
 
 // プロフィール更新スキーマ（部分更新）

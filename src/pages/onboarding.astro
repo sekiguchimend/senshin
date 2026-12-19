@@ -1,7 +1,7 @@
 ---
 import Base from "../layouts/Base.astro";
 import OnboardingPicker from "../components/OnboardingPicker.tsx";
-import { dbFromLocals, getAllCommunities } from "../lib/queries";
+import { dbFromLocals, getAllCommunities, getActiveAuthors } from "../lib/queries";
 export const prerender = false;
 
 const user = Astro.locals.user as any;
@@ -9,7 +9,7 @@ if (!user) return Astro.redirect("/login");
 if (user.onboardedAt) return Astro.redirect("/");
 
 const db = dbFromLocals(Astro.locals);
-const all = await getAllCommunities(db);
+const [all, authors] = await Promise.all([getAllCommunities(db), getActiveAuthors(db, 16)]);
 const communities = all
   .filter((c: any) => c.visibility === "public")
   .slice(0, 12)
@@ -21,10 +21,15 @@ const communities = all
     iconImage: c.iconImage ?? null,
     memberCount: c.memberCount ?? 0,
   }));
+// おすすめユーザー（自分は除外）。フォロー＝アルゴリズムの個人化信号を初期化する。
+const people = authors
+  .filter((a: any) => a.username !== user.username)
+  .slice(0, 12)
+  .map((a: any) => ({ username: a.username, name: a.name, image: a.image ?? null }));
 ---
 <Base title="ようこそ — Clutchii">
   <div class="onb-wrap">
-    <OnboardingPicker client:load communities={communities} />
+    <OnboardingPicker client:load communities={communities} people={people} />
   </div>
 
   <style is:global>
@@ -75,6 +80,32 @@ const communities = all
     }
 
     .onb__empty { text-align: center; color: var(--text-3); padding: 30px 0; }
+
+    /* ステップ表示 */
+    .onb__steps { display: flex; gap: 6px; justify-content: center; margin: 0 0 14px; }
+    .onb__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--border-strong); transition: width .2s var(--ease), background .2s var(--ease); }
+    .onb__dot.is-on { width: 20px; border-radius: 4px; background: var(--ink); }
+
+    /* ステップ2: おすすめユーザー */
+    .onb__people { display: flex; flex-direction: column; gap: 8px; }
+    .onb__prow {
+      display: flex; align-items: center; gap: 12px; text-align: left; width: 100%;
+      padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 14px;
+      background: var(--surface); cursor: pointer;
+      transition: border-color .15s var(--ease), background .15s var(--ease);
+    }
+    .onb__prow:hover { border-color: var(--border-strong); }
+    .onb__prow.is-on { border-color: var(--ink); background: color-mix(in srgb, var(--ink) 7%, var(--surface)); }
+    .onb__pav { flex: none; width: 44px; height: 44px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--surface-2); }
+    .onb__pav img { width: 100%; height: 100%; object-fit: cover; }
+    .onb__pinfo { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .onb__pname { font-weight: 700; font-size: 0.92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .onb__phandle { color: var(--text-3); font-size: 0.78rem; }
+    .onb__follow {
+      flex: none; padding: 7px 16px; border-radius: 999px; font-size: 0.82rem; font-weight: 700;
+      border: 1.5px solid var(--border-strong); color: var(--text); background: var(--surface);
+    }
+    .onb__follow.is-on { background: var(--ink); color: var(--surface); border-color: var(--ink); }
 
     /* 下部固定アクションバー */
     .onb__bar {
