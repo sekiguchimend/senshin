@@ -76,16 +76,16 @@ const fmt = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1
     {bio && <p class="profile-header__bio">{bio}</p>}
 
     <div class="stats-row profile-header__stats">
-      <a class="profile-header__stat" href={`/u/${username}/followers`}>
+      <a class="profile-header__stat pf-primary pf-stat--followers" href={`/u/${username}/followers`}>
         <Stat value={fmt(followerCount)} label="フォロワー" />
       </a>
-      <a class="profile-header__stat" href={`/u/${username}/following`}>
+      <a class="profile-header__stat pf-primary pf-stat--following" href={`/u/${username}/following`}>
         <Stat value={fmt(followingCount)} label="フォロー中" />
       </a>
-      <Stat value={fmt(stats.posts)} label="投稿" />
-      <Stat value={fmt(stats.comments)} label="コメント" />
-      <Stat value={fmt(stats.communities)} label="グループ" />
-      <Stat value={fmt(karma)} label="カルマ" />
+      <Stat value={fmt(stats.posts)} label="投稿" class="pf-primary pf-stat--posts" />
+      <Stat value={fmt(stats.comments)} label="コメント" class="pf-secondary" />
+      <Stat value={fmt(stats.communities)} label="グループ" class="pf-secondary" />
+      <Stat value={fmt(karma)} label="カルマ" class="pf-secondary" />
     </div>
 
     <div class="profile-header__karma">投稿カルマ {fmt(postKarma)} · コメントカルマ {fmt(commentKarma)}</div>
@@ -110,10 +110,30 @@ const fmt = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1
       /* 縦積み時は名前を下げる負マージンが編集ボタンを引き寄せてしまうので打ち消す */
       .profile-header__id { margin-bottom: 0; }
       .profile-header__cta { padding-bottom: 0; }
-      /* スタッツ: 1行目=フォロワー/フォロー中、2行目=投稿/コメント/カルマ に分ける。 */
-      .profile-header__stats { flex-wrap: wrap; row-gap: 12px; max-width: none; }
-      .profile-header__stats :global(.profile-header__stat) { flex: 0 0 50%; }
-      .profile-header__stats :global(.stat) { flex: 0 0 33.333%; border-left: none; }
+      /* Instagram 風: 主要3つ(投稿/フォロワー/フォロー中)を大きく3分割（上下に区切り線）、
+         残り(コメント/グループ/カルマ)は下に小さなミュート行で見せる。スマホ幅のみ。 */
+      .profile-header__stats {
+        flex-wrap: wrap; justify-content: center; column-gap: 0; row-gap: 10px;
+        max-width: none; margin-top: 16px; padding-top: 0; border-top: none;
+      }
+      .profile-header__stats :global(.stat) { border-left: none; }
+      /* 主要3つ */
+      .profile-header__stats :global(.pf-primary) {
+        flex: 0 0 33.333%; text-align: center; padding: 13px 0;
+        border-top: 1px solid var(--line-2); border-bottom: 1px solid var(--line-2);
+      }
+      .profile-header__stats :global(.pf-stat--posts) { order: 1; }
+      .profile-header__stats :global(.pf-stat--followers) { order: 2; }
+      .profile-header__stats :global(.pf-stat--following) { order: 3; }
+      .profile-header__stats :global(.pf-primary) .stat__num { font-size: 1.4rem; }
+      .profile-header__stats :global(.pf-primary) .stat__label { font-size: 0.74rem; margin-top: 4px; }
+      /* 副次3つ（小さくミュート） */
+      .profile-header__stats :global(.pf-secondary) {
+        order: 4; flex: 1 1 0; text-align: center; padding: 2px 0;
+      }
+      .profile-header__stats :global(.pf-secondary) .stat__num { font-size: 0.95rem; font-weight: 700; color: var(--text-2); }
+      .profile-header__stats :global(.pf-secondary) .stat__label { font-size: 0.68rem; margin-top: 2px; color: var(--text-3); }
+      .profile-header__karma { text-align: center; }
     }
   </style>
 </article>

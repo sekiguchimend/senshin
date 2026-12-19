@@ -3,10 +3,11 @@
 interface Props {
   value: string | number;
   label: string;
+  class?: string;
 }
-const { value, label } = Astro.props;
+const { value, label, class: cls = "" } = Astro.props;
 ---
-<div class="stat">
+<div class={`stat ${cls}`}>
   <span class="stat__num">{value}</span>
   <span class="stat__label">{label}</span>
 </div>
