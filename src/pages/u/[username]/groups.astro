@@ -1,0 +1,90 @@
+---
+import Base from "../../../layouts/Base.astro";
+import { eq, and, desc } from "drizzle-orm";
+import { user as userTable, community, communityMember } from "../../../db/schema";
+import { dbFromLocals } from "../../../lib/queries";
+import Breadcrumb from "../../../components/ui/Breadcrumb.astro";
+import Avatar from "../../../components/ui/Avatar.astro";
+import Badge from "../../../components/ui/Badge.astro";
+import EmptyState from "../../../components/ui/EmptyState.astro";
+import Icon from "../../../components/ui/Icon.astro";
+export const prerender = false;
+
+const viewer = Astro.locals.user as any;
+const db = dbFromLocals(Astro.locals);
+const { username } = Astro.params;
+
+const rows = await db
+  .select({ id: userTable.id, username: userTable.username })
+  .from(userTable)
+  .where(eq(userTable.username, username!))
+  .limit(1);
+if (!rows.length) return Astro.rewrite("/404");
+const target = rows[0];
+const isSelf = viewer?.id === target.id;
+
+// 参加グループ（メンバー数の多い順）。非公開グループは本人以外には見せない。
+const whereCond = isSelf
+  ? eq(communityMember.userId, target.id)
+  : and(eq(communityMember.userId, target.id), eq(community.visibility, "public"));
+const groups = await db
+  .select({
+    slug: community.slug,
+    title: community.title,
+    iconImage: community.iconImage,
+    description: community.description,
+    memberCount: community.memberCount,
+    visibility: community.visibility,
+  })
+  .from(communityMember)
+  .innerJoin(community, eq(communityMember.communityId, community.id))
+  .where(whereCond)
+  .orderBy(desc(community.memberCount))
+  .limit(100);
+---
+<Base title={`@${target.username} の参加グループ — Clutchii`}>
+  <div class="userlist-page">
+    <Breadcrumb
+      items={[
+        { label: "ホーム", href: "/" },
+        { label: `@${target.username}`, href: `/u/${target.username}` },
+        { label: "グループ" },
+      ]}
+    />
+    <h1 class="userlist-title">参加グループ <span class="userlist-count">{groups.length}</span></h1>
+
+    {groups.length === 0 ? (
+      <div class="card"><EmptyState illustration="empty" title="まだ参加しているグループがありません" compact /></div>
+    ) : (
+      <ul class="userlist card">
+        {groups.map((g) => (
+          <li>
+            <a class="userlist__item" href={`/g/${g.slug}`}>
+              <Avatar src={g.iconImage} name={g.title} size={44} square />
+              <div class="userlist__main">
+                <span class="userlist__name">
+                  {g.title}
+                  {g.visibility === "private" && (
+                    <span class="userlist__lock"><Icon name="lock" size={12} /></span>
+                  )}
+                </span>
+                <span class="userlist__handle">
+                  g/{g.slug}
+                  <Badge dot>{g.memberCount.toLocaleString()} メンバー</Badge>
+                </span>
+                {g.description && <span class="userlist__bio">{g.description}</span>}
+              </div>
+            </a>
+          </li>
+        ))}
+      </ul>
+    )}
+  </div>
+
+  <style>
+    .userlist-count { color: var(--text-3); font-weight: 700; margin-left: 6px; }
+    .userlist__name { display: inline-flex; align-items: center; gap: 7px; }
+    .userlist__lock { display: inline-flex; color: var(--text-3); }
+    .userlist__handle { display: inline-flex; align-items: center; gap: 9px; }
+  </style>
+</Base>

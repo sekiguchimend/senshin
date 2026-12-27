@@ -25,27 +25,33 @@ export async function rateLimit(
 ): Promise<{ ok: boolean; remaining: number }> {
   const k = `rl:${key}`;
   const now = Math.floor(Date.now() / 1000);
-  const raw = await kv.get(k);
-  let count = 0;
-  let resetAt = now + windowSec;
-  if (raw) {
-    try {
-      const o = JSON.parse(raw) as { count: number; resetAt: number };
-      // 窓がまだ生きていれば引き継ぐ（毎回 TTL を延長しないよう resetAt を保持）
-      if (o.resetAt > now) {
-        count = o.count;
-        resetAt = o.resetAt;
+  try {
+    const raw = await kv.get(k);
+    let count = 0;
+    let resetAt = now + windowSec;
+    if (raw) {
+      try {
+        const o = JSON.parse(raw) as { count: number; resetAt: number };
+        // 窓がまだ生きていれば引き継ぐ（毎回 TTL を延長しないよう resetAt を保持）
+        if (o.resetAt > now) {
+          count = o.count;
+          resetAt = o.resetAt;
+        }
+      } catch {
+        // 旧フォーマット（数値のみ）は新しい窓として扱う
       }
-    } catch {
-      // 旧フォーマット（数値のみ）は新しい窓として扱う
     }
+    if (count >= limit) {
+      return { ok: false, remaining: 0 };
+    }
+    // Cloudflare KV の expirationTtl は最小60秒。窓の残りが60秒未満でも60で下限化する
+    // （正しさは保存した resetAt で担保されるため、キーが少し長生きしても問題ない）。
+    const ttl = Math.max(60, resetAt - now);
+    await kv.put(k, JSON.stringify({ count: count + 1, resetAt }), { expirationTtl: ttl });
+    return { ok: true, remaining: limit - count - 1 };
+  } catch {
+    // KV 障害・1日の書き込み/読み取り上限超過などで get/put が例外を投げても、
+    // サイト全体を 500 で落とさないよう通す（fail-open）。edgeLimit と同じ方針。
+    return { ok: true, remaining: limit };
   }
-  if (count >= limit) {
-    return { ok: false, remaining: 0 };
-  }
-  // Cloudflare KV の expirationTtl は最小60秒。窓の残りが60秒未満でも60で下限化する
-  // （正しさは保存した resetAt で担保されるため、キーが少し長生きしても問題ない）。
-  const ttl = Math.max(60, resetAt - now);
-  await kv.put(k, JSON.stringify({ count: count + 1, resetAt }), { expirationTtl: ttl });
-  return { ok: true, remaining: limit - count - 1 };
 }

@@ -3,6 +3,7 @@ import Base from "../../layouts/Base.astro";
 import { eq } from "drizzle-orm";
 import { user as userTable } from "../../db/schema";
 import { dbFromLocals } from "../../lib/queries";
+import { getDmThread, getInbox } from "../../lib/dm";
 import Messenger from "../../components/Messenger.tsx";
 export const prerender = false;
 
@@ -18,7 +19,21 @@ const peerRows = await db
   .limit(1);
 if (!peerRows.length) return Astro.rewrite("/404");
 if (peerRows[0].id === viewer.id) return Astro.redirect("/messages");
+
+// 初回スレッド＋受信箱をSSRで用意し、後追いfetch待ち（スピナー）を無くす。
+const encKey = (Astro.locals as any).runtime?.env?.DM_ENCRYPTION_KEY as string | undefined;
+const mediaBase = (Astro.locals as any).runtime?.env?.PUBLIC_R2_PUBLIC_URL as string | undefined;
+const [initialThread, initialConversations] = await Promise.all([
+  getDmThread(db, viewer.id, username!, encKey, { mediaBase }),
+  getInbox(db, viewer.id, encKey),
+]);
 ---
 <Base title={`${peerRows[0].name ?? peerRows[0].username} — メッセージ`} wide bareMobile>
-  <Messenger client:load initialUsername={username!} variant="page" />
+  <Messenger
+    client:load
+    initialUsername={username!}
+    variant="page"
+    initialThread={initialThread as any}
+    initialConversations={initialConversations as any}
+  />
 </Base>

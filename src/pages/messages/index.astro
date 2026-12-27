@@ -1,11 +1,18 @@
 ---
 import Base from "../../layouts/Base.astro";
+import { dbFromLocals } from "../../lib/queries";
+import { getInbox } from "../../lib/dm";
 import Messenger from "../../components/Messenger.tsx";
 export const prerender = false;
 
 const viewer = Astro.locals.user as any;
 if (!viewer) return Astro.redirect("/login");
+
+// 受信箱をSSRで用意し、クライアントの後追いfetch待ち（スピナー）を無くす。
+const db = dbFromLocals(Astro.locals);
+const encKey = (Astro.locals as any).runtime?.env?.DM_ENCRYPTION_KEY as string | undefined;
+const initialConversations = await getInbox(db, viewer.id, encKey);
 ---
 <Base title="メッセージ — Clutchii" wide bareMobile>
-  <Messenger client:load initialUsername={null} variant="page" />
+  <Messenger client:load initialUsername={null} variant="page" initialConversations={initialConversations as any} />
 </Base>

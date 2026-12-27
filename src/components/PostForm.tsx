@@ -1,6 +1,7 @@
 import { useState, useEffect } from "preact/hooks";
 import { ChevronDown, ChevronsUpDown, ImagePlus } from "lucide-preact";
 import { api } from "../lib/client";
+import { checkImageFile } from "../lib/upload";
 
 interface CommunityOption {
   slug: string;
@@ -19,7 +20,7 @@ interface Props {
 }
 
 export default function PostForm({ communities, defaultSlug }: Props) {
-  const [type, setType] = useState<"text" | "link" | "image" | "poll">("text");
+  const [type, setType] = useState<"text" | "link" | "image" | "poll" | "chat">("text");
   const [communitySlug, setCommunitySlug] = useState(defaultSlug ?? communities[0]?.slug ?? "");
   const [groupOpen, setGroupOpen] = useState(false);
   const selectedCommunity = communities.find((c) => c.slug === communitySlug);
@@ -39,6 +40,11 @@ export default function PostForm({ communities, defaultSlug }: Props) {
   const [flairs, setFlairs] = useState<Flair[]>([]);
   const [flairId, setFlairId] = useState("");
   const [pollOptions, setPollOptions] = useState<string[]>(["", ""]);
+  // 使い捨てチャット: 入室を許可するユーザー（未選択=グループ全員）
+  type MiniUser = { username: string; name: string | null; image: string | null };
+  const [chatAllowed, setChatAllowed] = useState<MiniUser[]>([]);
+  const [chatQuery, setChatQuery] = useState("");
+  const [chatResults, setChatResults] = useState<MiniUser[]>([]);
   const [draftId, setDraftId] = useState<string | null>(null);
   const [crosspostOfId, setCrosspostOfId] = useState<string | null>(null);
   const [savedMsg, setSavedMsg] = useState("");
@@ -73,6 +79,21 @@ export default function PostForm({ communities, defaultSlug }: Props) {
     return () => { alive = false; };
   }, [communitySlug]);
 
+  // チャットの参加者候補を検索（type=chat のときのみ）
+  useEffect(() => {
+    if (type !== "chat" || !communitySlug) { setChatResults([]); return; }
+    let alive = true;
+    const id = setTimeout(() => {
+      api<{ members: MiniUser[] }>(`/api/communities/${communitySlug}/member-search?q=${encodeURIComponent(chatQuery.trim())}`)
+        .then(({ ok, data }) => {
+          if (!alive) return;
+          const picked = new Set(chatAllowed.map((m) => m.username));
+          setChatResults((data?.members ?? []).filter((m) => !picked.has(m.username)));
+        });
+    }, 180);
+    return () => { alive = false; clearTimeout(id); };
+  }, [type, communitySlug, chatQuery, chatAllowed]);
+
   function handleFile(e: Event) {
     const input = e.target as HTMLInputElement;
     uploadFiles(Array.from(input.files ?? []));
@@ -84,6 +105,8 @@ export default function PostForm({ communities, defaultSlug }: Props) {
     setError("");
     const keys: string[] = [];
     for (const file of files.slice(0, 8)) {
+      const bad = checkImageFile(file);
+      if (bad) { setError(bad); break; }
       const form = new FormData();
       form.append("file", file);
       const { ok, data } = await api("/api/upload", { method: "POST", body: form });
@@ -143,6 +166,9 @@ export default function PostForm({ communities, defaultSlug }: Props) {
       payload.pollOptions = pollOptions.map((o) => o.trim()).filter(Boolean);
       payload.pollMultiple = pollMultiple;
       if (pollDays) payload.pollDays = Number(pollDays);
+    }
+    if (type === "chat" && chatAllowed.length) {
+      payload.chatAllowedUsernames = chatAllowed.map((m) => m.username);
     }
     if (publishAt) {
       const t = Math.floor(new Date(publishAt).getTime() / 1000);
@@ -212,7 +238,7 @@ export default function PostForm({ communities, defaultSlug }: Props) {
 
       <label>種類</label>
       <div class="board-sort">
-        {(["text", "link", "image", "poll"] as const).map((t) => (
+        {(["text", "link", "image", "poll", "chat"] as const).map((t) => (
           <a
             href="#"
             class={type === t ? "is-active" : ""}
@@ -221,7 +247,7 @@ export default function PostForm({ communities, defaultSlug }: Props) {
               setType(t);
             }}
           >
-            {t === "text" ? "テキスト" : t === "link" ? "リンク" : t === "image" ? "画像" : "投票"}
+            {t === "text" ? "テキスト" : t === "link" ? "リンク" : t === "image" ? "画像" : t === "poll" ? "投票" : "チャット"}
           </a>
         ))}
       </div>
@@ -300,6 +326,46 @@ export default function PostForm({ communities, defaultSlug }: Props) {
             </select>
             <ChevronDown size={18} class="select-caret" />
           </div>
+        </>
+      )}
+
+      {type === "chat" && (
+        <>
+          <p class="muted" style="font-size:0.85rem">
+            タイトルのチャットを作成します。<b>15分間だけ</b>開けるグループ専用チャットです。参加者はアイコンで表示されます。終了後は投稿が残り「終了しました」と参加者が表示されます。
+          </p>
+          <label>参加できる人</label>
+          <p class="muted" style="font-size:0.8rem;margin-top:0">未選択ならグループの全メンバーが参加できます。選ぶと、その人（と自分）だけが参加できます。</p>
+          {chatAllowed.length > 0 && (
+            <div class="postform__chips">
+              {chatAllowed.map((m) => (
+                <span class="postform__chip" key={m.username}>
+                  @{m.username}
+                  <button type="button" aria-label="外す" onClick={() => setChatAllowed((prev) => prev.filter((x) => x.username !== m.username))}>×</button>
+                </span>
+              ))}
+            </div>
+          )}
+          <input
+            value={chatQuery}
+            placeholder="ユーザー名で検索して追加…"
+            onInput={(e) => setChatQuery((e.target as HTMLInputElement).value)}
+          />
+          {chatResults.length > 0 && (
+            <div class="postform__memberlist">
+              {chatResults.map((m) => (
+                <button
+                  type="button"
+                  class="postform__memberopt"
+                  key={m.username}
+                  onClick={() => { setChatAllowed((prev) => [...prev, m]); setChatQuery(""); }}
+                >
+                  <span class="postform__mavatar">{m.image ? <img src={m.image} alt="" /> : (m.name ?? m.username).charAt(0)}</span>
+                  <span>@{m.username}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </>
       )}
 

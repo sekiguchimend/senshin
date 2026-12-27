@@ -19,11 +19,15 @@ export default function MessagesNav({ active = false }: { active?: boolean }) {
     tick();
     const id = setInterval(tick, 30000);
     const onFocus = () => tick();
+    // メッセンジャーで既読化されたら即座に未読数を取り直す（30秒ポーリング待ちを無くす）
+    const onRead = () => tick();
     window.addEventListener("focus", onFocus);
+    window.addEventListener("dm:read", onRead);
     return () => {
       alive = false;
       clearInterval(id);
       window.removeEventListener("focus", onFocus);
+      window.removeEventListener("dm:read", onRead);
     };
   }, []);
 

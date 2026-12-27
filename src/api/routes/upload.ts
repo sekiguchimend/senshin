@@ -3,11 +3,12 @@ import type { AppEnv } from "../types";
 import { requireAuth } from "../middleware";
 import { genId } from "../../lib/utils";
 import { rateLimit } from "../../lib/ratelimit";
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_MB } from "../../lib/upload";
 
 // /api/upload : 画像を R2 に保存しキーを返す
 const app = new Hono<AppEnv>();
 
-const MAX_BYTES = 5 * 1024 * 1024; // 5MB
+const MAX_BYTES = MAX_UPLOAD_BYTES; // 共有定義（= 5MB）
 
 // 先頭バイト（マジックナンバー）から実際の画像形式を判定する。
 // クライアント申告の file.type は信用しない（HTML/SVG を image と偽装した保存型XSSを防ぐ）。
@@ -35,7 +36,7 @@ app.post("/", requireAuth, async (c) => {
 
   // サイズは実バイト長で検証
   if (file.size > MAX_BYTES) {
-    return c.json({ error: "ファイルサイズは5MBまでです" }, 400);
+    return c.json({ error: `ファイルサイズは${MAX_UPLOAD_MB}MBまでです` }, 400);
   }
 
   const buf = await file.arrayBuffer();

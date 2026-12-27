@@ -6,7 +6,7 @@ import RevisionHistory from "../../../components/RevisionHistory.tsx";
 import Breadcrumb from "../../../components/ui/Breadcrumb.astro";
 import { and, eq } from "drizzle-orm";
 import { communityMember, community as communityTable, user as userTable } from "../../../db/schema";
-import { dbFromLocals, getPostDetail } from "../../../lib/queries";
+import { dbFromLocals, getPostDetail, getCommentTree } from "../../../lib/queries";
 import { bumpOpen, recordAffinity } from "../../../lib/feed-signals";
 export const prerender = false;
 
@@ -19,29 +19,38 @@ if (!post || post.communitySlug !== slug) {
   return Astro.rewrite("/404");
 }
 
-// フィードアルゴリズム: 開封を記録（反応率の強いポジ signal）＋興味の親和性を更新。best-effort。
-await bumpOpen(db, post.id);
-if (user && (post as any).communityId) await recordAffinity(db, user.id, (post as any).communityId, "open");
-
-// クロスポスト元
-const crosspostOrigin = post.crosspostOfId ? await getPostDetail(db, post.crosspostOfId, user?.id ?? null) : null;
+// フィードアルゴリズム: 開封記録＋親和性更新は best-effort。描画をブロックしないよう
+// バックグラウンド実行（waitUntil）にして初期表示を速くする。
+const runtimeCtx = (Astro.locals as any).runtime?.ctx;
+const signalsTask = (async () => {
+  await bumpOpen(db, post.id);
+  if (user && (post as any).communityId) await recordAffinity(db, user.id, (post as any).communityId, "open");
+})().catch(() => {});
+if (runtimeCtx?.waitUntil) runtimeCtx.waitUntil(signalsTask);
 
 // モデレーター / 作者判定（操作バー用）
-let isMod = false;
-const isAuthor = !!user && user.username === post.authorName;
-if (user) {
+async function resolveIsMod(): Promise<boolean> {
+  if (!user) return false;
   const r = await db
     .select({ role: communityMember.role })
     .from(communityMember)
     .innerJoin(communityTable, eq(communityMember.communityId, communityTable.id))
     .where(and(eq(communityTable.slug, slug!), eq(communityMember.userId, user.id)))
     .limit(1);
-  isMod = r[0]?.role === "moderator";
-  if (!isMod) {
-    const admin = await db.select({ isAdmin: userTable.isAdmin }).from(userTable).where(eq(userTable.id, user.id)).limit(1);
-    isMod = !!admin[0]?.isAdmin;
-  }
+  if (r[0]?.role === "moderator") return true;
+  const admin = await db.select({ isAdmin: userTable.isAdmin }).from(userTable).where(eq(userTable.id, user.id)).limit(1);
+  return !!admin[0]?.isAdmin;
 }
+
+// コメント(SSR)・クロスポスト元・モデレーター判定は互いに独立なので並列取得。
+// コメントをサーバー側で用意して初期描画することで、クライアントの後追いfetch（スピナー）を無くす。
+const isAuthor = !!user && user.username === post.authorName;
+const COMMENT_SSR_LIMIT = 30; // 初期表示はトップ30件まで。残りは「もっと見る」で取得。
+const [commentTree, crosspostOrigin, isMod] = await Promise.all([
+  getCommentTree(db, post.id, user?.id ?? null, COMMENT_SSR_LIMIT),
+  post.crosspostOfId ? getPostDetail(db, post.crosspostOfId, user?.id ?? null) : Promise.resolve(null),
+  resolveIsMod(),
+]);
 ---
 <Base title={`${post.title} — g/${post.communitySlug}`} wide>
   <div class="postpage">
@@ -65,6 +74,9 @@ if (user) {
         loggedIn={!!user}
         currentUserId={user?.id ?? null}
         opAuthorName={post.authorName}
+        initialComments={commentTree.comments as any}
+        initialTotal={commentTree.total}
+        initialHasMore={commentTree.hasMore}
       />
     </div>
   </div>

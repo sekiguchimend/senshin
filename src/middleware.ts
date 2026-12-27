@@ -63,8 +63,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const nativeOk =
     (await edgeLimit(env?.RL_PAGE, `page:${ip}`)) &&
     (expensivePage ? await edgeLimit(env?.RL_EXPENSIVE, `exp:${ip}`) : true);
+  // KV によるページ制限は「ネイティブ(RL_PAGE)が無い環境」でのみフォールバックとして使う。
+  // ネイティブが有効なら毎ページの KV 書き込みは冗長で、無料枠の1日の書き込み上限を
+  // 使い切って全ページが 500 になる原因になるため行わない。
   let kvOk = true;
-  if (env?.KV) {
+  if (env?.KV && !env?.RL_PAGE) {
     const rl = expensivePage
       ? await rateLimit(env.KV, `pageexp:${ip}`, 40, 60)
       : await rateLimit(env.KV, `pageip:${ip}`, 240, 60);

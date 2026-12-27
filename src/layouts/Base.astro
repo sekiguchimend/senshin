@@ -7,8 +7,9 @@ interface Props {
   active?: "home" | "communities" | "search" | "submit" | null;
   heroHeader?: boolean;   // ヘッダーをヒーロー背景に馴染ませる（検索ランディング等）
   bareMobile?: boolean;   // スマホ時にサイトヘッダーを隠す（DMの全画面表示など）
+  bare?: boolean;         // ヘッダー・フッター・余白を全て外した全画面モード（オンボーディング等）
 }
-const { title = "Clutchii — 掲示板", wide = false, active = null, heroHeader = false, bareMobile = false } = Astro.props;
+const { title = "Clutchii — 掲示板", wide = false, active = null, heroHeader = false, bareMobile = false, bare = false } = Astro.props;
 const user = Astro.locals.user;
 const headerUser = user
   ? { username: (user as any).username, name: (user as any).name, image: (user as any).image ?? null }
@@ -23,6 +24,25 @@ const vapidKey = (Astro.locals as any).runtime?.env?.PUBLIC_VAPID_PUBLIC_KEY ?? 
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/png" href="/favicon.png" />
+    {/* PWA: iOS/iPadOS(16.4+) の Web Push はホーム画面に追加した PWA でのみ動く。
+        manifest と apple-* タグが無いと iPhone には一切届かない。 */}
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Clutchii" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    {/* iOS の PWA 起動画面: ホーム画面アイコンはマスコットのまま、起動時は favicon を白地中央に表示する。
+        端末解像度ごとに画像を出し分ける（apple-touch-startup-image の仕様）。 */}
+    <link rel="apple-touch-startup-image" media="screen and (device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/splash/apple-splash-750x1334.png" />
+    <link rel="apple-touch-startup-image" media="screen and (device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/splash/apple-splash-828x1792.png" />
+    <link rel="apple-touch-startup-image" media="screen and (device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/apple-splash-1125x2436.png" />
+    <link rel="apple-touch-startup-image" media="screen and (device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/apple-splash-1170x2532.png" />
+    <link rel="apple-touch-startup-image" media="screen and (device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/apple-splash-1179x2556.png" />
+    <link rel="apple-touch-startup-image" media="screen and (device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/apple-splash-1242x2688.png" />
+    <link rel="apple-touch-startup-image" media="screen and (device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/apple-splash-1284x2778.png" />
+    <link rel="apple-touch-startup-image" media="screen and (device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/apple-splash-1290x2796.png" />
     {/* FOUC 回避: system の場合は OS 設定から即座に light/dark を確定 */}
     <script is:inline>
       (function () {
@@ -58,19 +78,21 @@ const vapidKey = (Astro.locals as any).runtime?.env?.PUBLIC_VAPID_PUBLIC_KEY ?? 
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body class={bareMobile ? "mobile-bare" : undefined}>
-    <SiteHeader active={active} user={headerUser} searchValue="" heroHeader={heroHeader} />
-    <main class={wide ? "container--wide" : "container"}>
+    {!bare && <SiteHeader active={active} user={headerUser} searchValue="" heroHeader={heroHeader} />}
+    <main class={bare ? "container--bare" : wide ? "container--wide" : "container"}>
       <slot />
     </main>
-    <footer class="footer">
-      <ul class="footer__links">
-        <li><a href="/terms">利用規約</a></li>
-        <li><a href="/privacy">プライバシーポリシー</a></li>
-        <li><a href="/guidelines">コミュニティガイドライン</a></li>
-        <li><a href="/legal">特定商取引法に基づく表記</a></li>
-      </ul>
-      <p>Clutchii — 好きなことでつながる掲示板　·　© 2026 Clutchii</p>
-    </footer>
+    {!bare && (
+      <footer class="footer">
+        <ul class="footer__links">
+          <li><a href="/terms">利用規約</a></li>
+          <li><a href="/privacy">プライバシーポリシー</a></li>
+          <li><a href="/guidelines">コミュニティガイドライン</a></li>
+          <li><a href="/legal">特定商取引法に基づく表記</a></li>
+        </ul>
+        <p>Clutchii — 好きなことでつながる掲示板　·　© 2026 Clutchii</p>
+      </footer>
+    )}
     <script is:inline>
       if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
@@ -78,5 +100,13 @@ const vapidKey = (Astro.locals as any).runtime?.env?.PUBLIC_VAPID_PUBLIC_KEY ?? 
         });
       }
     </script>
+    {user && (
+      <script>
+        import { syncPushSubscription } from "../lib/push-client";
+        const key = document.querySelector('meta[name="vapid-key"]')?.getAttribute("content") ?? "";
+        // 許可済みユーザーの購読をバックグラウンドで再同期（失効時に黙って復活させる）
+        syncPushSubscription(key);
+      </script>
+    )}
   </body>
 </html>

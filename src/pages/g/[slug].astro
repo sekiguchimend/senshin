@@ -9,6 +9,7 @@ import FeedPostCard from "../../components/home/FeedPostCard.astro";
 import EmptyState from "../../components/ui/EmptyState.astro";
 import LinkButton from "../../components/ui/LinkButton.astro";
 import Icon from "../../components/ui/Icon.astro";
+import Illustration from "../../components/ui/Illustration.astro";
 import JoinButton from "../../components/JoinButton.tsx";
 import { and, eq, asc } from "drizzle-orm";
 import { communityMember, communityRule } from "../../db/schema";
@@ -72,7 +73,7 @@ const sorts: Array<[string, string]> = [["hot", "人気"], ["new", "新着"], ["
     <section class="board-main">
       {locked ? (
         <div class="card board-locked">
-          <Icon name="lock" size={30} />
+          <Illustration src="/illustrations/group.svg" size={150} alt="メンバー限定のグループ" />
           <h2>メンバー限定のグループです</h2>
           <p class="muted">このグループの投稿は参加メンバーだけが閲覧できます。参加すると投稿が表示されます。</p>
           {user ? (
@@ -83,6 +84,13 @@ const sorts: Array<[string, string]> = [["hot", "人気"], ["new", "新着"], ["
         </div>
       ) : (
         <>
+          {/* スマホ専用: サイドバーが隠れるので主要リンクを上部に横並びで出す */}
+          <nav class="board-mobilebar">
+            <a href={`/g/${cm.slug}/wiki`}><Icon name="book-open" size={15} /> Wiki</a>
+            <a href={`/g/${cm.slug}/members`}><Icon name="users" size={15} /> メンバー</a>
+            {user && <a href={`/g/${cm.slug}/modmail`}><Icon name="mail" size={15} /> 連絡</a>}
+            {canEdit && <a href={`/g/${cm.slug}/mod`}><Icon name="shield" size={15} /> モデレーション</a>}
+          </nav>
           <div class="board-sort">
             {sorts.map(([key, label]) => (
               <a href={`/g/${cm.slug}?sort=${key}`} class={sort === key ? "is-active" : ""}>{label}</a>
@@ -94,9 +102,9 @@ const sorts: Array<[string, string]> = [["hot", "人気"], ["new", "新着"], ["
               <EmptyState
                 illustration="empty"
                 title="まだ投稿がありません"
-                message={user ? "このグループで最初の投稿をしてみましょう。" : ""}
+                message={joined ? "このグループで最初の投稿をしてみましょう。" : user ? "参加すると投稿できます。" : ""}
               >
-                {user && <LinkButton href={`/submit?r=${cm.slug}`}>投稿する</LinkButton>}
+                {joined && <LinkButton href={`/submit?r=${cm.slug}`}>投稿する</LinkButton>}
               </EmptyState>
             </div>
           ) : (
@@ -123,6 +131,7 @@ const sorts: Array<[string, string]> = [["hot", "人気"], ["new", "新着"], ["
         memberCount={cm.memberCount}
         createdAt={cm.createdAt}
         loggedIn={!!user}
+        joined={joined}
       />
       <CommunityRules rules={rules} />
       <nav class="card community-links">
@@ -146,9 +155,23 @@ const sorts: Array<[string, string]> = [["hot", "人気"], ["new", "新着"], ["
     .board-locked svg { color: var(--text-3); }
     .board-locked h2 { margin: 0; font-size: 1.1rem; }
     .board-locked p { margin: 0; max-width: 360px; }
+    .board-mobilebar { display: none; }
     @media (max-width: 960px) {
       .board-grid { grid-template-columns: 1fr; }
       .board-side { display: none; }
+      .board-mobilebar {
+        display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px;
+        -webkit-overflow-scrolling: touch; scrollbar-width: none;
+      }
+      .board-mobilebar::-webkit-scrollbar { display: none; }
+      .board-mobilebar a {
+        flex: none; display: inline-flex; align-items: center; gap: 6px;
+        padding: 7px 14px; border: 1px solid var(--border); border-radius: 999px;
+        background: var(--surface); color: var(--text); font-size: 0.85rem;
+        font-weight: 600; white-space: nowrap;
+      }
+      .board-mobilebar a:hover { background: var(--surface-2); text-decoration: none; }
+      .board-mobilebar a .icon { color: var(--text-3); flex: none; }
     }
   </style>
 </Base>

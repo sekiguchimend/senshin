@@ -11,8 +11,9 @@ interface Props {
   memberCount: number;
   createdAt: Date;
   loggedIn: boolean;
+  joined?: boolean;
 }
-const { slug, title, description, memberCount, createdAt, loggedIn } = Astro.props;
+const { slug, title, description, memberCount, createdAt, joined = false } = Astro.props;
 const created = `${createdAt.getFullYear()}年${createdAt.getMonth() + 1}月${createdAt.getDate()}日`;
 ---
 <Panel title="コミュニティについて">
@@ -20,17 +21,17 @@ const created = `${createdAt.getFullYear()}年${createdAt.getMonth() + 1}月${cr
   {description && <p class="about__desc">{description}</p>}
 
   <dl class="about__stats">
-    <div>
+    <a class="about__memberlink" href={`/g/${slug}/members`}>
       <dt>メンバー</dt>
       <dd>{memberCount.toLocaleString()}</dd>
-    </div>
+    </a>
     <div>
       <dt>作成日</dt>
       <dd class="about__created"><Icon name="calendar" size={15} />{created}</dd>
     </div>
   </dl>
 
-  {loggedIn && (
+  {joined && (
     <div class="about__cta">
       <LinkButton href={`/submit?r=${slug}`} size="sm" block>投稿を作成</LinkButton>
     </div>
@@ -40,7 +41,10 @@ const created = `${createdAt.getFullYear()}年${createdAt.getMonth() + 1}月${cr
     .about__title { margin: 0; font-weight: 700; font-size: 0.95rem; }
     .about__desc { margin: 8px 0 0; color: var(--text-2); font-size: 0.88rem; }
     .about__stats { display: flex; gap: 10px; margin: 16px 0 0; padding: 14px 0 2px; border-top: 1px solid var(--border); }
-    .about__stats > div { flex: 1; min-width: 0; }
+    .about__stats > div, .about__stats > .about__memberlink { flex: 1; min-width: 0; }
+    .about__memberlink { display: block; color: inherit; border-radius: 10px; margin: -4px -6px; padding: 4px 6px; transition: background .15s var(--ease); }
+    .about__memberlink:hover { background: var(--hover); }
+    .about__memberlink dd { color: var(--ink); }
     .about__stats dt { font-size: 0.72rem; color: var(--text-3); font-weight: 500; }
     .about__stats dd { margin: 3px 0 0; font-size: 1rem; font-weight: 800; letter-spacing: -0.02em; }
     .about__created { display: flex; align-items: center; gap: 5px; font-size: 0.82rem; font-weight: 600; }

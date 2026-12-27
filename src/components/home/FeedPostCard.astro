@@ -6,6 +6,7 @@ import Avatar from "../ui/Avatar.astro";
 import Icon from "../ui/Icon.astro";
 import PostOverflowMenu from "../PostOverflowMenu.tsx";
 import PollWidget from "../PollWidget.tsx";
+import ChatPost from "../ChatPost.tsx";
 import PostActionBar from "./PostActionBar.tsx";
 import CommentComposer from "./CommentComposer.astro";
 import { timeAgo, renderMarkdown } from "../../lib/utils";
@@ -41,6 +42,7 @@ interface Props {
     userSaved?: boolean;
     poll?: { options: { id: string; text: string; voteCount: number }[]; votedOptionIds: string[] };
     images?: string[];
+    chat?: { endsAt: number; ended: boolean; participants: { username: string; name: string | null; image: string | null }[] };
   };
   loggedIn: boolean;
   viewer?: { username: string; name?: string; image?: string | null } | null;
@@ -60,8 +62,8 @@ const excerpt = !detail && post.type === "text" && post.body
   : null;
 const bodyHtml = detail && post.type === "text" && post.body ? renderMarkdown(post.body) : null;
 // 種別フレア（実データ: post.type）。
-const flair = { text: "テキスト", link: "リンク", image: "画像" }[post.type] ?? null;
-const flairIcon = { text: "comment", link: "link", image: "image" }[post.type] ?? "comment";
+const flair = { text: "テキスト", link: "リンク", image: "画像", poll: "投票", chat: "チャット" }[post.type] ?? null;
+const flairIcon = { text: "comment", link: "link", image: "image", poll: "bar-chart-3", chat: "message-circle" }[post.type] ?? "comment";
 const host = post.type === "link" && post.url ? (() => { try { return new URL(post.url!).hostname.replace(/^www\./, ""); } catch { return post.url; } })() : null;
 const sensitive = !!(post.isNsfw || post.isSpoiler);
 const sensitiveLabel = post.isNsfw ? "NSFW" : "ネタバレ";
@@ -128,6 +130,20 @@ const galleryUrls = post.images && post.images.length > 1 ? post.images.map(medi
         multiple={post.pollMultiple ?? false}
         expiresAt={post.pollExpiresAt ? post.pollExpiresAt.getTime() : null}
         loggedIn={loggedIn}
+      />
+    )}
+
+    {post.type === "chat" && post.chat && (
+      <ChatPost
+        client:visible
+        postId={post.id}
+        title={post.title}
+        endsAt={post.chat.endsAt}
+        endedInitial={post.chat.ended}
+        participants={post.chat.participants}
+        loggedIn={loggedIn}
+        viewerName={viewer?.username}
+        viewerImage={viewer?.image ?? null}
       />
     )}
 

@@ -57,7 +57,7 @@ export const updateCommunitySchema = z.object({
 export const createPostSchema = z
   .object({
     communitySlug: slugSchema,
-    type: z.enum(["text", "link", "image", "poll"]),
+    type: z.enum(["text", "link", "image", "poll", "chat"]),
     title: z.string().min(1).max(300),
     body: z.string().max(40000).optional(),
     url: z.string().url().max(2000).optional(),
@@ -71,6 +71,8 @@ export const createPostSchema = z
     isNsfw: z.boolean().optional(),
     isSpoiler: z.boolean().optional(),
     flairId: z.string().max(40).optional().nullable(),
+    // 使い捨てチャット: 入室を許可するユーザー名（指定時は限定公開。未指定=グループ全員）
+    chatAllowedUsernames: z.array(usernameSchema).max(50).optional(),
   })
   .refine((d) => d.type !== "link" || !!d.url, {
     message: "リンク投稿には URL が必要です",
@@ -84,6 +86,11 @@ export const createPostSchema = z
     message: "投票には2つ以上の選択肢が必要です",
     path: ["pollOptions"],
   });
+
+// 使い捨てチャットの発言
+export const sendChatMessageSchema = z.object({
+  body: z.string().trim().min(1).max(2000),
+});
 
 export const updatePostSchema = z.object({
   title: z.string().min(1).max(300).optional(),
@@ -114,9 +121,20 @@ export const reportSchema = z.object({
 });
 
 // ダイレクトメッセージ
-export const sendMessageSchema = z.object({
-  body: z.string().min(1).max(4000),
-});
+export const sendMessageSchema = z
+  .object({
+    body: z.string().max(4000).optional().default(""),
+    // 画像添付の R2 キー。/api/upload が返す uploads/<uid>/<id>.<ext> 形式のみ許可（任意URL混入を防ぐ）。
+    imageKey: z
+      .string()
+      .max(300)
+      .regex(/^uploads\/[A-Za-z0-9_\-/]+\.(jpe?g|png|gif|webp)$/)
+      .optional(),
+  })
+  // 本文か画像のどちらかは必須。
+  .refine((d) => (d.body?.trim().length ?? 0) > 0 || !!d.imageKey, {
+    message: "本文か画像が必要です",
+  });
 
 export const feedQuerySchema = z.object({
   sort: z.enum(["hot", "new", "top"]).default("hot"),
@@ -134,6 +152,7 @@ export const updateSettingsSchema = z.object({
   notifyFollows: z.boolean().optional(),
   notifyMentions: z.boolean().optional(),
   notifyMessages: z.boolean().optional(),
+  notifyLikes: z.boolean().optional(),
 });
 
 // Web Push 購読
@@ -143,6 +162,8 @@ export const pushSubscribeSchema = z.object({
     p256dh: z.string().min(1).max(200),
     auth: z.string().min(1).max(100),
   }),
+  // 購読ローテーション時の旧 endpoint（あれば死に行を掃除する）
+  oldEndpoint: z.string().url().max(1000).optional(),
 });
 export const pushUnsubscribeSchema = z.object({
   endpoint: z.string().url().max(1000),

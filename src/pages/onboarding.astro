@@ -12,7 +12,7 @@ const db = dbFromLocals(Astro.locals);
 const [all, authors] = await Promise.all([getAllCommunities(db), getActiveAuthors(db, 16)]);
 const communities = all
   .filter((c: any) => c.visibility === "public")
-  .slice(0, 12)
+  .slice(0, 10)
   .map((c: any) => ({
     id: c.id,
     slug: c.slug,
@@ -27,111 +27,127 @@ const people = authors
   .slice(0, 12)
   .map((a: any) => ({ username: a.username, name: a.name, image: a.image ?? null }));
 ---
-<Base title="ようこそ — Clutchii">
+<Base title="ようこそ — Clutchii" bare>
   <div class="onb-wrap">
     <OnboardingPicker client:load communities={communities} people={people} />
   </div>
 
   <style is:global>
-    .onb-wrap { max-width: 720px; margin: 0 auto; padding: 8px 14px 120px; }
+    /* 雑誌的ミニマル・オンボーディング（1画面完結・スクロールなし）:
+       プログレス＋ヘッダー（イラスト/明朝見出し）は固定、リストのみ必要時スクロール、
+       下部にテーマカラーのピルボタン＋スキップリンク。 */
+    html, body { height: 100%; }
+    .container--bare { max-width: none; margin: 0; padding: 0; }
+    .onb-wrap { max-width: 460px; margin: 0 auto; padding: 0 20px; height: 100dvh; display: flex; overflow: hidden; }
+    .onb { display: flex; flex-direction: column; flex: 1; height: 100dvh; min-height: 0; padding: 14px 0 0; }
 
-    .onb__hero { text-align: center; padding: 20px 0 22px; }
-    .onb__spark {
-      width: 56px; height: 56px; margin: 0 auto 14px; border-radius: 18px;
-      display: grid; place-items: center; color: var(--ink);
-      background: color-mix(in srgb, var(--ink) 12%, var(--surface));
+    /* 上部セグメント型プログレスバー（テーマカラー） */
+    .onb__progress { flex: none; display: flex; gap: 6px; padding: 4px 0 16px; }
+    .onb__seg {
+      flex: 1; height: 4px; border-radius: 999px; background: var(--border);
+      transition: background .3s var(--ease);
     }
-    .onb__title { font-size: 1.7rem; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 10px; line-height: 1.25; }
-    .onb__sub { color: var(--text-2); font-size: 0.94rem; line-height: 1.7; margin: 0; }
-    .onb__brk { display: none; }
+    .onb__seg.is-done { background: var(--ink); }
 
-    .onb__grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-    .onb__card {
-      position: relative; display: flex; flex-direction: column; align-items: center; text-align: center;
-      gap: 2px; padding: 18px 12px 14px; border: 1.5px solid var(--border); border-radius: 18px;
-      background: var(--surface); cursor: pointer;
-      transition: border-color .15s var(--ease), background .15s var(--ease), transform .12s var(--ease), box-shadow .15s var(--ease);
+    /* ヘッダー（固定・コンパクト） */
+    .onb__head { flex: none; text-align: center; }
+    .onb__art { display: grid; place-items: center; margin: 0 0 8px; }
+    .onb__artimg {
+      display: block; width: auto; height: clamp(68px, 13dvh, 104px); max-width: 100%; object-fit: contain;
+      animation: onb-rise .5s var(--ease) both;
     }
-    .onb__card:hover { border-color: var(--border-strong); transform: translateY(-2px); }
-    .onb__card:active { transform: translateY(0); }
-    .onb__card.is-on {
-      border-color: var(--ink);
-      background: color-mix(in srgb, var(--ink) 8%, var(--surface));
-      box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 16%, transparent);
+    @keyframes onb-rise {
+      from { opacity: 0; transform: translateY(8px) scale(.98); }
+      to   { opacity: 1; transform: none; }
+    }
+    @media (prefers-reduced-motion: reduce) { .onb__artimg { animation: none; } }
+    .onb__count { color: var(--ink); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em; margin: 0 0 6px; }
+    .onb__title {
+      font-family: "Times New Roman", "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", serif;
+      font-size: clamp(1.45rem, 6vw, 1.7rem); font-weight: 700; letter-spacing: -0.01em; line-height: 1.3; margin: 0 0 8px; color: var(--text);
+    }
+    .onb__sub {
+      color: var(--text-2); font-size: 0.86rem; line-height: 1.55; margin: 0 auto 14px; max-width: 320px;
     }
 
-    .onb__icon {
-      width: 60px; height: 60px; border-radius: 16px; overflow: hidden; margin-bottom: 10px;
-      display: grid; place-items: center; background: var(--surface-2); flex: none;
-    }
-    .onb__icon img { width: 100%; height: 100%; object-fit: cover; }
-    .onb__iconph { font-weight: 800; font-size: 1.3rem; color: var(--text-2); }
+    /* 選択エリア（残り全部を使って中央配置・スクロールさせない） */
+    .onb__list { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; }
 
-    .onb__name {
-      font-weight: 700; font-size: 0.95rem; line-height: 1.3; color: var(--text);
-      max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    /* ステップ2のフォローリストだけ縦スクロール可。上下をフェードさせて
+       スクロールの固い境界を消す（マスク）。 */
+    .onb__list--scroll {
+      justify-content: flex-start; overflow-y: auto; -webkit-overflow-scrolling: touch;
+      padding: 4px 2px; margin: 0 -2px;
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
+      mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
     }
-    .onb__meta { color: var(--text-3); font-size: 0.76rem; margin-top: 2px; }
+    .onb__list--scroll::-webkit-scrollbar { width: 0; height: 0; }
+    .onb__list--scroll { scrollbar-width: none; }
 
-    .onb__badge {
-      position: absolute; top: 9px; right: 9px; width: 24px; height: 24px; border-radius: 50%;
-      display: grid; place-items: center; font-size: 13px; font-weight: 800; color: #fff;
-      background: var(--ink); box-shadow: 0 1px 4px rgba(0,0,0,.18);
+    /* ステップ1: 興味を丸ピルで折り返し表示（省スペース） */
+    .onb__pills { display: flex; flex-wrap: wrap; gap: 9px; justify-content: center; align-content: center; }
+    .onb__pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 9px 15px 9px 12px; border: 1.5px solid var(--border); border-radius: 999px;
+      background: var(--surface); color: var(--text); font-weight: 700; font-size: 0.9rem; cursor: pointer;
+      transition: border-color .15s var(--ease), background .15s var(--ease), color .15s var(--ease);
     }
+    .onb__pill:hover { border-color: var(--border-strong); }
+    .onb__pill.is-on { background: var(--ink); border-color: var(--ink); color: #fff; }
+    .onb__pillcheck {
+      flex: none; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
+      font-size: 12px; font-weight: 800; line-height: 1;
+      background: color-mix(in srgb, var(--text-3) 22%, transparent); color: var(--text-2);
+      transition: background .15s var(--ease), color .15s var(--ease);
+    }
+    .onb__pill.is-on .onb__pillcheck { background: rgba(255,255,255,.26); color: #fff; }
+    .onb__pilltext { white-space: nowrap; }
 
     .onb__empty { text-align: center; color: var(--text-3); padding: 30px 0; }
 
-    /* ステップ表示 */
-    .onb__steps { display: flex; gap: 6px; justify-content: center; margin: 0 0 14px; }
-    .onb__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--border-strong); transition: width .2s var(--ease), background .2s var(--ease); }
-    .onb__dot.is-on { width: 20px; border-radius: 4px; background: var(--ink); }
-
     /* ステップ2: おすすめユーザー */
-    .onb__people { display: flex; flex-direction: column; gap: 8px; }
+    .onb__people { display: flex; flex-direction: column; gap: 8px; text-align: left; width: 100%; }
     .onb__prow {
-      display: flex; align-items: center; gap: 12px; text-align: left; width: 100%;
-      padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 14px;
+      display: flex; align-items: center; gap: 12px; width: 100%;
+      padding: 9px 12px; border: 1.5px solid var(--border); border-radius: 14px;
       background: var(--surface); cursor: pointer;
       transition: border-color .15s var(--ease), background .15s var(--ease);
     }
     .onb__prow:hover { border-color: var(--border-strong); }
     .onb__prow.is-on { border-color: var(--ink); background: color-mix(in srgb, var(--ink) 7%, var(--surface)); }
-    .onb__pav { flex: none; width: 44px; height: 44px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--surface-2); }
+    .onb__pav { flex: none; width: 42px; height: 42px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--surface-2); }
     .onb__pav img { width: 100%; height: 100%; object-fit: cover; }
-    .onb__pinfo { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .onb__chipph { font-weight: 800; font-size: 0.95rem; color: var(--text-2); }
+    .onb__pinfo { flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: left; }
     .onb__pname { font-weight: 700; font-size: 0.92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .onb__phandle { color: var(--text-3); font-size: 0.78rem; }
     .onb__follow {
       flex: none; padding: 7px 16px; border-radius: 999px; font-size: 0.82rem; font-weight: 700;
       border: 1.5px solid var(--border-strong); color: var(--text); background: var(--surface);
     }
-    .onb__follow.is-on { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+    .onb__follow.is-on { background: var(--ink); color: #fff; border-color: var(--ink); }
 
-    /* 下部固定アクションバー */
-    .onb__bar {
-      position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
-      display: flex; align-items: center; gap: 12px;
-      max-width: 720px; margin: 0 auto; padding: 14px 16px;
-      background: color-mix(in srgb, var(--bg) 88%, transparent);
-      backdrop-filter: blur(10px); border-top: 1px solid var(--border);
+    /* 下部アクション: テーマカラーのピルボタン＋スキップリンク（固定・縦積み） */
+    .onb__foot {
+      flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px;
+      padding: 10px 0 calc(8px + env(safe-area-inset-bottom));
     }
-    .onb__skip {
-      border: none; background: none; color: var(--text-3); font-weight: 700; font-size: 0.9rem;
-      padding: 10px 6px; cursor: pointer; flex: none;
-    }
-    .onb__skip:hover { color: var(--text); }
     .onb__go {
-      flex: 1; height: 50px; border: none; border-radius: 999px; cursor: pointer;
-      background: var(--ink); color: var(--surface); font-weight: 800; font-size: 0.95rem;
+      width: 100%; height: 52px; border: none; border-radius: 999px; cursor: pointer;
+      background: var(--ink); color: #fff; font-weight: 800; font-size: 0.98rem;
       transition: opacity .15s var(--ease);
     }
     .onb__go:hover { opacity: 0.9; }
-    .onb__go:disabled { opacity: 0.6; cursor: default; }
+    .onb__go:disabled { opacity: 0.5; cursor: default; }
+    .onb__skip {
+      border: none; background: none; color: var(--text-3); font-weight: 600; font-size: 0.86rem;
+      padding: 10px 8px; cursor: pointer;
+    }
+    .onb__skip:hover { color: var(--text); }
 
-    @media (max-width: 560px) {
-      .onb__grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
-      .onb__title { font-size: 1.4rem; }
-      .onb__bar { padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); }
+    @media (max-width: 400px) {
+      .onb__grid { grid-template-columns: 1fr; }
+      .onb__title { font-size: 1.5rem; }
     }
   </style>
 </Base>

@@ -9,6 +9,9 @@ import FeedPostCard from "../../components/home/FeedPostCard.astro";
 
 const user = Astro.locals.user as any;
 const db = dbFromLocals(Astro.locals);
+const rt = (Astro.locals as any).runtime;
+const kv = rt?.env?.KV as KVNamespace | undefined;
+const waitUntil = rt?.ctx?.waitUntil ? (p: Promise<unknown>) => rt.ctx.waitUntil(p) : undefined;
 const url = new URL(Astro.request.url);
 const sort = (url.searchParams.get("sort") ?? "hot") as "hot" | "new" | "top" | "rising";
 const page = Math.min(100, Math.max(1, parseInt(url.searchParams.get("page") ?? "1", 10) || 1)); // 深いページネーション抑止（上限100）
@@ -23,6 +26,9 @@ const rawFeed = await getFeed(db, {
   showNsfw: !!user?.showNsfw,
   subscribedOnly: feedScope === "home" && !!user,
   countImpressions: sort === "hot",
+  excludeFollowed: feedScope === "home" && !!user,
+  kv,
+  waitUntil,
 });
 const posts = await attachExtras(db, await attachVotes(db, rawFeed, user?.id ?? null), user?.id ?? null);
 const viewer = user ? { username: user.username, name: user.name, image: user.image ?? null } : null;

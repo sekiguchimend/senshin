@@ -1,6 +1,7 @@
 import { useState, useRef } from "preact/hooks";
 import { Pencil, X, Camera, Loader2, Trash2, Plus, Globe, Lock } from "lucide-preact";
 import { api } from "../lib/client";
+import { checkImageFile } from "../lib/upload";
 
 interface Rule {
   id: string;
@@ -96,6 +97,8 @@ export default function CommunityEdit({ slug, title, description = null, iconIma
   }
 
   async function upload(file: File): Promise<string | null> {
+    const bad = checkImageFile(file);
+    if (bad) { setError(bad); return null; }
     const form = new FormData();
     form.append("file", file);
     const { ok, data } = await api<{ url: string; error?: string }>("/api/upload", { method: "POST", body: form });

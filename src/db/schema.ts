@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, real, index, unique, check, primaryKey } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, real, index, uniqueIndex, unique, check, primaryKey } from "drizzle-orm/sqlite-core";
 import { relations, sql } from "drizzle-orm";
 
 // =====================================================================
@@ -34,6 +34,7 @@ export const user = sqliteTable("user", {
   notifyFollows: integer("notify_follows", { mode: "boolean" }).notNull().default(true),
   notifyMentions: integer("notify_mentions", { mode: "boolean" }).notNull().default(true),
   notifyMessages: integer("notify_messages", { mode: "boolean" }).notNull().default(true),
+  notifyLikes: integer("notify_likes", { mode: "boolean" }).notNull().default(true),
   // サイト管理者フラグ
   isAdmin: integer("is_admin", { mode: "boolean" }).notNull().default(false),
   // 二要素認証（better-auth twoFactor プラグインが使用）
@@ -171,7 +172,7 @@ export const post = sqliteTable(
     authorId: text("author_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    type: text("type", { enum: ["text", "link", "image", "poll"] })
+    type: text("type", { enum: ["text", "link", "image", "poll", "chat"] })
       .notNull()
       .default("text"),
     title: text("title").notNull(),
@@ -348,13 +349,15 @@ export const notification = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     type: text("type", {
-      enum: ["comment_reply", "post_reply", "mention", "mod", "system", "follow", "message"],
+      enum: ["comment_reply", "post_reply", "mention", "mod", "system", "follow", "message", "like"],
     }).notNull(),
     actorId: text("actor_id"), // 行為者（通知を発生させたユーザー）
     targetType: text("target_type", { enum: ["post", "comment", "message"] }),
     targetId: text("target_id"),
     postId: text("post_id"), // 遷移先の投稿
     excerpt: text("excerpt"), // 本文抜粋
+    // 集約件数。いいね等は1投稿1行に畳み、反応のたびに +1 する（「〇〇さん他N人」）。
+    count: integer("count").notNull().default(1),
     isRead: integer("is_read", { mode: "boolean" }).notNull().default(false),
     createdAt: integer("created_at", { mode: "timestamp" })
       .notNull()
@@ -363,9 +366,15 @@ export const notification = sqliteTable(
   (t) => ({
     userIdx: index("notification_user_idx").on(t.userId, t.isRead),
     createdIdx: index("notification_created_idx").on(t.createdAt),
+    // 一覧（user_id で絞って created_at 降順）と剪定サブクエリを支える複合索引。
+    userCreatedIdx: index("notification_user_created_idx").on(t.userId, t.createdAt),
+    // いいね集約用の部分ユニーク索引。1受信者×1対象の like 通知を1行に保つ（UPSERT の衝突先）。
+    likeUniq: uniqueIndex("notification_like_uniq")
+      .on(t.userId, t.targetId)
+      .where(sql`${t.type} = 'like'`),
     typeChk: check(
       "notification_type_chk",
-      sql`${t.type} in ('comment_reply','post_reply','mention','mod','system','follow','message')`,
+      sql`${t.type} in ('comment_reply','post_reply','mention','mod','system','follow','message','like')`,
     ),
   }),
 );
@@ -433,7 +442,8 @@ export const message = sqliteTable(
     recipientId: text("recipient_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    body: text("body").notNull(),
+    body: text("body").notNull(), // 画像のみの場合は空文字（暗号化済み）
+    imageKey: text("image_key"), // R2 キー（画像添付。任意）
     isRead: integer("is_read", { mode: "boolean" }).notNull().default(false),
     createdAt: integer("created_at", { mode: "timestamp" })
       .notNull()
@@ -854,6 +864,59 @@ export const commentRelations = relations(comment, ({ one }) => ({
     references: [user.id],
   }),
 }));
+
+// =====================================================================
+// 使い捨てチャット（投稿型の15分限定グループチャット）
+// =====================================================================
+// 1投稿につき1ルーム。endsAt を過ぎたら終了（cron不要・読み取り時に now と比較）。
+export const chatRoom = sqliteTable("chat_room", {
+  id: text("id").primaryKey(),
+  postId: text("post_id")
+    .notNull()
+    .unique()
+    .references(() => post.id, { onDelete: "cascade" }),
+  communityId: text("community_id")
+    .notNull()
+    .references(() => community.id, { onDelete: "cascade" }),
+  endsAt: integer("ends_at", { mode: "timestamp" }).notNull(),
+  restricted: integer("restricted", { mode: "boolean" }).notNull().default(false), // 入室可能ユーザーを限定するか
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`),
+});
+
+// restricted 時に入室を許可するユーザー（作者は常に許可）。
+export const chatAllow = sqliteTable(
+  "chat_allow",
+  {
+    id: text("id").primaryKey(),
+    roomId: text("room_id").notNull().references(() => chatRoom.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  },
+  (t) => ({ uniq: unique("chat_allow_uniq").on(t.roomId, t.userId) }),
+);
+
+// 実際に入室した参加者（アイコン表示・終了後の「いた人」一覧用）。
+export const chatParticipant = sqliteTable(
+  "chat_participant",
+  {
+    id: text("id").primaryKey(),
+    roomId: text("room_id").notNull().references(() => chatRoom.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    joinedAt: integer("joined_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`),
+  },
+  (t) => ({ uniq: unique("chat_participant_uniq").on(t.roomId, t.userId), roomIdx: index("chat_participant_room_idx").on(t.roomId) }),
+);
+
+export const chatMessage = sqliteTable(
+  "chat_message",
+  {
+    id: text("id").primaryKey(),
+    roomId: text("room_id").notNull().references(() => chatRoom.id, { onDelete: "cascade" }),
+    senderId: text("sender_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`),
+  },
+  (t) => ({ roomIdx: index("chat_message_room_idx").on(t.roomId, t.createdAt) }),
+);
 
 // 型エクスポート
 export type User = typeof user.$inferSelect;

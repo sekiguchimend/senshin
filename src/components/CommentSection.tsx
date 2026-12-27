@@ -33,6 +33,9 @@ interface Props {
   loggedIn: boolean;
   currentUserId: string | null;
   opAuthorName?: string | null; // 投稿者 = OP バッジ判定
+  initialComments?: CommentNode[]; // SSR で用意したコメントツリー（初回fetchを省いて即描画）
+  initialTotal?: number;           // コメント総数（初期表示が一部のとき用）
+  initialHasMore?: boolean;        // SSR が一部のみ返したか（「もっと見る」表示）
 }
 
 // epoch(秒/ミリ秒どちらでも) → 相対時刻（utils を import せず軽量化）
@@ -96,21 +99,37 @@ function sortTree(nodes: CommentNode[], sort: CommentSort): CommentNode[] {
   return rec(nodes);
 }
 
-export default function CommentSection({ postId, loggedIn, currentUserId, opAuthorName = null }: Props) {
-  const [comments, setComments] = useState<CommentNode[]>([]);
-  const [loading, setLoading] = useState(true);
+export default function CommentSection({ postId, loggedIn, currentUserId, opAuthorName = null, initialComments, initialTotal = 0, initialHasMore = false }: Props) {
+  const [comments, setComments] = useState<CommentNode[]>(initialComments ?? []);
+  // SSR 済みなら最初からコメントがあるのでスピナーを出さない（後追いfetch待ちをなくす）。
+  const [loading, setLoading] = useState(!initialComments);
+  const [hasMore, setHasMore] = useState(initialHasMore);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [total, setTotal] = useState(initialTotal);
   const [sort, setSort] = useState<CommentSort>("best");
 
+  // 全コメントを取得（「もっと見る」/投稿・投票・削除後の最新化）。API は全件を返す。
   const load = useCallback(async () => {
     const { data } = await api(`/api/posts/${postId}/comments`);
     if (data?.comments) {
       setComments(data.comments);
+      setHasMore(false); // 全件取得したので以降は非表示
+      if (typeof data.total === "number") setTotal(data.total);
     }
     setLoading(false);
   }, [postId]);
 
+  const loadMore = useCallback(async () => {
+    setLoadingMore(true);
+    await load();
+    setLoadingMore(false);
+  }, [load]);
+
   useEffect(() => {
-    load();
+    // SSR で初期コメントを受け取っている場合は初回fetchをスキップ（即表示）。
+    // 投稿/投票/削除後は load() が呼ばれて最新化される。
+    if (!initialComments) load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load]);
 
   const sorted = sortTree(comments, sort);
@@ -159,6 +178,12 @@ export default function CommentSection({ postId, loggedIn, currentUserId, opAuth
             />
           ))}
         </div>
+      )}
+
+      {hasMore && (
+        <button type="button" class="comments__more" onClick={loadMore} disabled={loadingMore}>
+          {loadingMore ? "読み込み中…" : `残りのコメントを表示${total ? `（全${total}件）` : ""}`}
+        </button>
       )}
     </section>
   );

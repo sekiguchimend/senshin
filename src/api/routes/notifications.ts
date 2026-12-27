@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { eq, and, desc, inArray, sql } from "drizzle-orm";
+import { eq, and, desc, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { AppEnv } from "../types";
 import { requireAuth } from "../middleware";
@@ -49,6 +49,7 @@ app.get("/", requireAuth, async (c) => {
       targetId: notification.targetId,
       postId: notification.postId,
       excerpt: notification.excerpt,
+      count: notification.count,
       isRead: notification.isRead,
       createdAt: notification.createdAt,
       actorName: userTable.username,
@@ -88,11 +89,12 @@ app.get("/", requireAuth, async (c) => {
 app.get("/unread-count", requireAuth, async (c) => {
   const db = c.get("db");
   const me = c.get("user")!;
-  const rows = await db
-    .select({ n: sql<number>`count(*)` })
-    .from(notification)
-    .where(and(eq(notification.userId, me.id), eq(notification.isRead, false)));
-  return c.json({ count: Number(rows[0]?.n ?? 0) });
+  // 未読数は 50 で頭打ちにする（UI は 9 超で「9+」表示なので不可視）。
+  // LIMIT を噛ませることで、未読が大量に溜まったユーザーでも索引スキャンを定数に抑える。
+  const row = await db.get<{ n: number }>(
+    sql`SELECT count(*) AS n FROM (SELECT 1 FROM notification WHERE user_id = ${me.id} AND is_read = 0 LIMIT 50)`,
+  );
+  return c.json({ count: Number(row?.n ?? 0) });
 });
 
 // 既読化（ids 指定なしで全既読）
@@ -108,10 +110,18 @@ app.post("/read", requireAuth, async (c) => {
       .set({ isRead: true })
       .where(and(eq(notification.userId, me.id), inArray(notification.id, ids)));
   } else {
+    // 一括既読。ただし message 型は除外する: DM は会話を開いたときだけ既読にし、
+    // 通知ベルを覗いただけで未読が消えないようにする（DM の未読状態と整合）。
     await db
       .update(notification)
       .set({ isRead: true })
-      .where(and(eq(notification.userId, me.id), eq(notification.isRead, false)));
+      .where(
+        and(
+          eq(notification.userId, me.id),
+          eq(notification.isRead, false),
+          ne(notification.type, "message"),
+        ),
+      );
   }
   return c.json({ ok: true });
 });

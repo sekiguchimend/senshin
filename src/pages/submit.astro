@@ -5,14 +5,15 @@ import DraftsList from "../components/DraftsList.tsx";
 import Breadcrumb from "../components/ui/Breadcrumb.astro";
 import Panel from "../components/ui/Panel.astro";
 import LinkButton from "../components/ui/LinkButton.astro";
-import { dbFromLocals, getAllCommunities } from "../lib/queries";
+import { dbFromLocals, getUserCommunities } from "../lib/queries";
 export const prerender = false;
 
 const user = Astro.locals.user;
 if (!user) return Astro.redirect("/login");
 
 const db = dbFromLocals(Astro.locals);
-const communities = await getAllCommunities(db);
+// 投稿先は「自分が参加しているグループ」だけに限定する。
+const communities = await getUserCommunities(db, (user as any).id, 100);
 const url = new URL(Astro.request.url);
 const defaultSlug = url.searchParams.get("r") ?? undefined;
 ---
@@ -22,8 +23,8 @@ const defaultSlug = url.searchParams.get("r") ?? undefined;
     <Panel title="投稿する" class="panel--bare">
       {communities.length === 0 ? (
         <div>
-          <p class="muted" style="margin:0 0 14px">投稿するにはグループが必要です。</p>
-          <LinkButton href="/groups">グループを作成する</LinkButton>
+          <p class="muted" style="margin:0 0 14px">投稿するには、まずグループに参加してください。</p>
+          <LinkButton href="/groups">グループを探す</LinkButton>
         </div>
       ) : (
         <PostForm

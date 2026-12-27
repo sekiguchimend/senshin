@@ -271,6 +271,35 @@ app.get("/:slug/members", requireAuth, async (c) => {
   return c.json({ members: rows });
 });
 
+// 使い捨てチャットの参加者選択用: グループメンバーをプレフィックス検索（メンバーなら誰でも利用可）。
+app.get("/:slug/member-search", requireAuth, async (c) => {
+  const db = c.get("db");
+  const u = c.get("user")!;
+  const cm = await findCommunity(db, c.req.param("slug"));
+  if (!cm) return c.json({ error: "グループが見つかりません" }, 404);
+  const mem = await db
+    .select({ id: communityMember.id })
+    .from(communityMember)
+    .where(and(eq(communityMember.communityId, cm.id), eq(communityMember.userId, u.id)))
+    .limit(1);
+  if (!mem.length) return c.json({ error: "メンバーのみ利用できます" }, 403);
+  const q = (c.req.query("q") ?? "").trim();
+  const sel = db
+    .select({ username: userTable.username, name: userTable.name, image: userTable.image })
+    .from(userTable)
+    .innerJoin(
+      communityMember,
+      and(eq(communityMember.userId, userTable.id), eq(communityMember.communityId, cm.id)),
+    );
+  const rows = q
+    ? await sel
+        .where(and(sql`${userTable.username} >= ${q} collate nocase`, sql`${userTable.username} < ${q + "￿"} collate nocase`))
+        .orderBy(asc(userTable.username))
+        .limit(8)
+    : await sel.orderBy(asc(userTable.username)).limit(8);
+  return c.json({ members: rows.filter((m) => m.username !== u.username) });
+});
+
 // モデレーターを追加（既存モデレーターのみ）。対象は未参加でもメンバーとして追加しモデレーター化。
 app.post("/:slug/mods", requireAuth, async (c) => {
   const db = c.get("db");

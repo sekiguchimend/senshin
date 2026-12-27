@@ -74,7 +74,7 @@ MAIL_FROM = "no-reply@clutchii.com"  # 認証メール送信元（Resendで clut
 # RESEND_API_KEY はシークレット → `wrangler secret put RESEND_API_KEY`
 
 # Web Push (VAPID)。`node scripts/gen-vapid.mjs` で生成済み。公開鍵は非秘密なのでここでOK。
-VAPID_SUBJECT = "mailto:admin@example.com"
+VAPID_SUBJECT = "mailto:admin@clutchii.com"
 VAPID_PUBLIC_KEY = "BO9jVrk8b_jjaINAHfZGDWKgvHIaL-_gYfdt5c_0JguuMbAYOWx_tll9OC8JlVMONu7dH8Zg9MBjrmxBtG77LYg"
 PUBLIC_VAPID_PUBLIC_KEY = "BO9jVrk8b_jjaINAHfZGDWKgvHIaL-_gYfdt5c_0JguuMbAYOWx_tll9OC8JlVMONu7dH8Zg9MBjrmxBtG77LYg"
 # VAPID_PRIVATE_KEY はシークレット → `wrangler secret put VAPID_PRIVATE_KEY`（ローカルは .dev.vars）

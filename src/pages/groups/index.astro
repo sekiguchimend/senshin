@@ -1,10 +1,13 @@
 ---
 import Base from "../../layouts/Base.astro";
-import { eq } from "drizzle-orm";
-import { communityMember } from "../../db/schema";
+import { eq, and, gte, count, sql } from "drizzle-orm";
+import { communityMember, post } from "../../db/schema";
 import { dbFromLocals, getAllCommunities } from "../../lib/queries";
 import Breadcrumb from "../../components/ui/Breadcrumb.astro";
-import CommunityCard from "../../components/home/CommunityCard.astro";
+import Avatar from "../../components/ui/Avatar.astro";
+import ActivityIcon from "../../components/ui/ActivityIcon.astro";
+import CommunityTile from "../../components/home/CommunityTile.astro";
+import JoinButton from "../../components/JoinButton.tsx";
 import EmptyState from "../../components/ui/EmptyState.astro";
 import LinkButton from "../../components/ui/LinkButton.astro";
 export const prerender = false;
@@ -13,17 +16,36 @@ const user = Astro.locals.user as any;
 const db = dbFromLocals(Astro.locals);
 const communities = await getAllCommunities(db);
 
-// ビューアの購読状態をまとめて取得（CommunityCard の初期表示用）
-let joinedSet = new Set<string>();
-if (user && communities.length) {
-  const mem = await db
-    .select({ communityId: communityMember.communityId })
-    .from(communityMember)
-    .where(eq(communityMember.userId, user.id));
-  joinedSet = new Set(mem.map((m) => m.communityId));
-}
+// 直近7日の投稿数（アクティブ度）と購読状態をまとめて取得。
+const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+const [activityRows, memRows] = await Promise.all([
+  communities.length
+    ? db
+        .select({ cid: post.communityId, n: count(), last: sql<number>`max(${post.createdAt})` })
+        .from(post)
+        .where(and(gte(post.createdAt, since), eq(post.isDeleted, false)))
+        .groupBy(post.communityId)
+    : Promise.resolve([] as { cid: string; n: number; last: number }[]),
+  user && communities.length
+    ? db.select({ communityId: communityMember.communityId }).from(communityMember).where(eq(communityMember.userId, user.id))
+    : Promise.resolve([] as { communityId: string }[]),
+]);
+const activity = new Map(activityRows.map((r) => [r.cid, { posts: Number(r.n), last: Number(r.last) }]));
+const joinedSet = new Set(memRows.map((m) => m.communityId));
+
+const fmt = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : `${n}`);
+
+// アクティブ順（直近投稿数 → 最新投稿時刻 → メンバー数）。
+const ranked = communities
+  .map((c) => ({ c, act: activity.get(c.id) ?? { posts: 0, last: 0 } }))
+  .sort((a, b) => b.act.posts - a.act.posts || b.act.last - a.act.last || b.c.memberCount - a.c.memberCount);
+
+// ブロック(ヒーロー) + リスト(ランキング) + グリッド(残り) に振り分け。
+const hero = ranked[0] ?? null;
+const ranking = ranked.slice(1, 7);
+const grid = ranked.slice(1 + ranking.length);
 ---
-<Base title="グループ一覧 — Clutchii" active="communities">
+<Base title="グループ一覧 — Clutchii" active="communities" wide>
   <div class="communities-page">
     <div class="communities-bar">
       <Breadcrumb items={[{ label: "ホーム", href: "/" }, { label: "グループ" }]} />
@@ -45,27 +67,109 @@ if (user && communities.length) {
         </EmptyState>
       </div>
     ) : (
-      <div class="communities-list">
-        {communities.map((c) => (
-          <CommunityCard
-            slug={c.slug}
-            title={c.title}
-            description={c.description}
-            memberCount={c.memberCount}
-            joined={joinedSet.has(c.id)}
-            loggedIn={!!user}
-            iconImage={c.iconImage}
-          />
-        ))}
-      </div>
+      <>
+        {hero && (
+          <section class="gsec">
+            <CommunityTile
+              slug={hero.c.slug}
+              title={hero.c.title}
+              description={hero.c.description}
+              memberCount={hero.c.memberCount}
+              joined={joinedSet.has(hero.c.id)}
+              loggedIn={!!user}
+              iconImage={hero.c.iconImage}
+              bannerImage={hero.c.bannerImage}
+              recentPosts={hero.act.posts}
+              hero
+            />
+          </section>
+        )}
+
+        {ranking.length > 0 && (
+          <section class="gsec">
+            <h2 class="gsec__title">人気のグループ</h2>
+            <ol class="grank">
+              {ranking.map((r, i) => (
+                <li class="grank__row">
+                  <span class="grank__no">{i + 1}</span>
+                  <a class="grank__thumb" href={`/g/${r.c.slug}`}>
+                    <Avatar src={r.c.iconImage} name={r.c.title} size={46} square />
+                  </a>
+                  <a class="grank__main" href={`/g/${r.c.slug}`}>
+                    <span class="grank__name">{r.c.title}</span>
+                    <span class="grank__meta">
+                      g/{r.c.slug} · {fmt(r.c.memberCount)}人
+                      {r.act.posts > 0 && <span class="grank__hot"> · <ActivityIcon type="flame" size={12} /> 週{r.act.posts}投稿</span>}
+                    </span>
+                  </a>
+                  <JoinButton client:visible slug={r.c.slug} initialJoined={joinedSet.has(r.c.id)} loggedIn={!!user} />
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+
+        {grid.length > 0 && (
+          <section class="gsec">
+            <h2 class="gsec__title">すべてのグループ</h2>
+            <div class="ggrid">
+              {grid.map((r) => (
+                <CommunityTile
+                  slug={r.c.slug}
+                  title={r.c.title}
+                  description={r.c.description}
+                  memberCount={r.c.memberCount}
+                  joined={joinedSet.has(r.c.id)}
+                  loggedIn={!!user}
+                  iconImage={r.c.iconImage}
+                  bannerImage={r.c.bannerImage}
+                  recentPosts={r.act.posts}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+      </>
     )}
   </div>
 
   <style>
-    .communities-page { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+    .communities-page { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
     .communities-bar { display: flex; align-items: center; gap: 12px; }
     .communities-bar :global(.breadcrumb) { margin: 0; }
     .communities-bar > a { margin-left: auto; }
-    .communities-list { display: flex; flex-direction: column; gap: 14px; }
+
+    .gsec { display: flex; flex-direction: column; gap: 14px; }
+    .gsec__title { margin: 0; font-size: 1.1rem; font-weight: 800; letter-spacing: -0.01em; }
+
+    /* ランキング・リスト */
+    .grank { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 22px; }
+    .grank__row { display: flex; align-items: center; gap: 12px; padding: 8px 4px; border-bottom: 1px solid var(--border); }
+    .grank__no { flex: none; width: 24px; text-align: center; font-size: 1.1rem; font-weight: 800; color: var(--text-3); font-style: italic; }
+    .grank__row:nth-child(1) .grank__no, .grank__row:nth-child(2) .grank__no, .grank__row:nth-child(3) .grank__no { color: var(--ink); }
+    .grank__thumb { flex: none; }
+    .grank__thumb :global(.avatar) { border-radius: 10px; }
+    .grank__main { flex: 1; min-width: 0; display: flex; flex-direction: column; color: inherit; }
+    .grank__main:hover .grank__name { text-decoration: underline; }
+    .grank__name { font-weight: 700; font-size: 0.92rem; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .grank__meta { color: var(--text-3); font-size: 0.76rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .grank__hot { color: var(--ink); font-weight: 700; white-space: nowrap; }
+    .grank__hot :global(.icon) { vertical-align: -1px; }
+
+    .ggrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(248px, 1fr)); gap: 20px; }
+
+    /* ランキングは広い画面では3列にして左右の余白を埋める */
+    @media (min-width: 1000px) {
+      .grank { grid-template-columns: repeat(3, 1fr); }
+    }
+    @media (max-width: 720px) {
+      .grank { grid-template-columns: 1fr; gap: 0; }
+    }
+    @media (max-width: 560px) {
+      .ggrid { grid-template-columns: 1fr 1fr; gap: 12px; }
+    }
+    @media (max-width: 380px) {
+      .ggrid { grid-template-columns: 1fr; }
+    }
   </style>
 </Base>

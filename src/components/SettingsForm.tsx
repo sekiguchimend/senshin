@@ -6,6 +6,8 @@ import {
   subscribePush,
   unsubscribePush,
   permission,
+  pushBlockReason,
+  type PushBlockReason,
 } from "../lib/push-client";
 
 type Theme = "light" | "dark" | "system";
@@ -16,6 +18,7 @@ interface Settings {
   notifyFollows: boolean;
   notifyMentions: boolean;
   notifyMessages: boolean;
+  notifyLikes: boolean;
 }
 
 function applyTheme(mode: Theme) {
@@ -68,15 +71,19 @@ export default function SettingsForm({ initial }: { initial: Settings }) {
   const [delConfirm, setDelConfirm] = useState(false);
   const [delBusy, setDelBusy] = useState(false);
 
-  // Push 購読状態
-  const [supported] = useState(() => pushSupported());
+  // Push 購読状態（検出は必ずクライアントで行う。SSR では window が無く誤検出するため、
+  // useState 初期化ではなく mount 後の useEffect で確定させる）。
+  const [reason, setReason] = useState<PushBlockReason>(null);
+  const [perm, setPerm] = useState<NotificationPermission>("default");
   const [subscribed, setSubscribed] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushMsg, setPushMsg] = useState("");
 
   useEffect(() => {
-    if (supported) isSubscribed().then(setSubscribed);
-  }, [supported]);
+    setReason(pushBlockReason());
+    setPerm(permission());
+    if (pushSupported()) isSubscribed().then(setSubscribed);
+  }, []);
 
   async function patch(partial: Partial<Settings>) {
     const prev = s;
@@ -103,19 +110,43 @@ export default function SettingsForm({ initial }: { initial: Settings }) {
   }
 
   async function togglePush() {
-    setPushBusy(true);
     setPushMsg("");
-    try {
-      if (subscribed) {
+    // 解除は常に可能
+    if (subscribed) {
+      setPushBusy(true);
+      try {
         await unsubscribePush();
         setSubscribed(false);
-      } else {
-        const key =
-          document.querySelector('meta[name="vapid-key"]')?.getAttribute("content") ?? "";
-        const res = await subscribePush(key);
-        if (res.ok) setSubscribed(true);
-        else setPushMsg(res.error ?? "登録に失敗しました");
+      } finally {
+        setPushBusy(false);
       }
+      return;
+    }
+    // 使えない環境は「押せない灰色」にせず、理由をその場で案内する
+    if (reason === "ios-pwa") {
+      setPushMsg("iPhone/iPad は、共有ボタン →「ホーム画面に追加」して、追加したアイコンから開くと通知を使えます。");
+      return;
+    }
+    if (reason === "insecure") {
+      setPushMsg("通知を使うには https でアクセスしてください。");
+      return;
+    }
+    if (reason === "unsupported") {
+      setPushMsg("このブラウザは Web Push に対応していません（Chrome / Edge / Firefox をお試しください）。");
+      return;
+    }
+    if (perm === "denied") {
+      setPushMsg("ブラウザで通知がブロックされています。アドレスバー左の 🔒 →「通知」を「許可」に変更し、ページを再読み込みしてください。");
+      return;
+    }
+    setPushBusy(true);
+    try {
+      const key =
+        document.querySelector('meta[name="vapid-key"]')?.getAttribute("content") ?? "";
+      const res = await subscribePush(key);
+      setPerm(permission());
+      if (res.ok) setSubscribed(true);
+      else setPushMsg(res.error ?? "登録に失敗しました");
     } finally {
       setPushBusy(false);
     }
@@ -163,19 +194,23 @@ export default function SettingsForm({ initial }: { initial: Settings }) {
           <span class="set-row__text">
             <span class="set-row__label">この端末で通知を受け取る</span>
             <span class="set-row__desc">
-              {supported
-                ? subscribed
-                  ? "この端末は通知を受け取ります"
-                  : permission() === "denied"
-                    ? "ブラウザで通知がブロックされています。設定から許可してください"
-                    : "オンにするとブラウザ/OSの通知が届きます"
-                : "この端末は Web Push に対応していません"}
+              {subscribed
+                ? "この端末は通知を受け取ります"
+                : reason === "ios-pwa"
+                  ? "iPhone/iPad は「ホーム画面に追加」したアイコンから開くと使えます"
+                  : reason === "insecure"
+                    ? "通知を使うには https でアクセスしてください"
+                    : reason === "unsupported"
+                      ? "このブラウザは Web Push に対応していません（Chrome / Edge / Firefox 推奨）"
+                      : perm === "denied"
+                        ? "ブラウザで通知がブロックされています。🔒 →「通知」を許可して再読み込みしてください"
+                        : "オンにするとブラウザ/OSの通知が届きます"}
             </span>
           </span>
           <button
             type="button"
             class={`btn btn--sm ${subscribed ? "btn--outline" : ""}`}
-            disabled={!supported || pushBusy || permission() === "denied"}
+            disabled={pushBusy}
             onClick={togglePush}
           >
             {pushBusy ? "処理中…" : subscribed ? "オフにする" : "オンにする"}
@@ -206,6 +241,12 @@ export default function SettingsForm({ initial }: { initial: Settings }) {
           desc="ダイレクトメッセージを受け取ったとき"
           checked={s.notifyMessages}
           onChange={(v) => patch({ notifyMessages: v })}
+        />
+        <Toggle
+          label="いいね"
+          desc="自分の投稿やコメントがいいねされたとき"
+          checked={s.notifyLikes}
+          onChange={(v) => patch({ notifyLikes: v })}
         />
       </section>
 

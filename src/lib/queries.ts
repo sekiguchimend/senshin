@@ -1,6 +1,6 @@
 import { eq, and, or, desc, gte, lte, isNull, inArray, notInArray, count, sql } from "drizzle-orm";
 import { createDb, type DB } from "../db";
-import { post, community, user as userTable, vote, comment, communityMember, storyItem, saved, block, flair, postHide, pollOption, pollVote, postImage } from "../db/schema";
+import { post, community, user as userTable, vote, comment, communityMember, storyItem, saved, block, flair, postHide, pollOption, pollVote, postImage, follow, chatRoom, chatParticipant } from "../db/schema";
 import { asc } from "drizzle-orm";
 import { hotScore } from "./utils";
 import { feedScore, loadViewerContext, bumpImpressions } from "./feed-signals";
@@ -151,6 +151,9 @@ export async function getFeed(
     showNsfw?: boolean;
     subscribedOnly?: boolean; // 購読グループに限定（パーソナライズフィード）
     countImpressions?: boolean; // hot 配信時に表示数を加算（メインフィードのみ true）
+    excludeFollowed?: boolean; // フォロー済みユーザーの投稿を除外（ホーム=発見フィード用）
+    kv?: KVNamespace; // 指定時 hot のランキング結果を短TTLでキャッシュ（毎ページ再計算の回避）
+    waitUntil?: (p: Promise<unknown>) => void; // impressions 加算等を応答ブロックせず裏で実行
   },
 ): Promise<Omit<FeedPost, "userVote">[]> {
   const conds: any[] = [eq(post.isDeleted, false)];
@@ -173,6 +176,14 @@ export async function getFeed(
       .from(postHide)
       .where(eq(postHide.userId, opts.viewerId));
     if (hidden.length) conds.push(notInArray(post.id, hidden.map((h) => h.postId)));
+    // フォロー済みユーザーの投稿を除外（ホームは「まだ知らない投稿」を見せる発見フィードにする）
+    if (opts.excludeFollowed) {
+      const following = await db
+        .select({ id: follow.followingId })
+        .from(follow)
+        .where(eq(follow.followerId, opts.viewerId));
+      if (following.length) conds.push(notInArray(post.authorId, following.map((f) => f.id)));
+    }
   }
 
   // 非公開グループの投稿は、メンバー / 作者本人にのみ見せる
@@ -199,8 +210,18 @@ export async function getFeed(
     return recent.slice(opts.offset, opts.offset + opts.limit);
   }
   // hot = フィードアルゴリズム本体。反応率(ベイズ)×鮮度 + 探索 + 個人化(親和性/フォロー) で並べる。
-  // ページに応じて候補ウィンドウを拡張（新しめを広めに取り、スコアで並べ替える）。
-  const windowSize = Math.min(1000, (opts.offset + opts.limit) * 3 + 200);
+
+  // 表示数の加算（反応率の分母）。応答をブロックせず裏で行う（waitUntil があれば）。
+  const bumpDelivered = (ids: string[]) => {
+    if (!opts.countImpressions || !ids.length) return;
+    const task = bumpImpressions(db, ids);
+    if (opts.waitUntil) opts.waitUntil(task);
+    else void task.catch(() => {});
+  };
+
+  // 候補を取得してスコアリング。ウィンドウは CPU を抑えるため控えめに上限する
+  // （深いページでも最大600件までをランキング。無限スクロールの実用範囲は十分カバー）。
+  const windowSize = Math.min(600, (opts.offset + opts.limit) * 3 + 200);
   const candidates = await selectPosts(db, where, desc(post.createdAt), windowSize, 0);
   const ctx = await loadViewerContext(db, opts.viewerId ?? null);
   const now = Date.now();
@@ -233,11 +254,9 @@ export async function getFeed(
     }
   }
   const ordered = kept.concat(overflow);
+
   const pageItems = ordered.slice(opts.offset, opts.offset + opts.limit).map((x) => x.p);
-  // 配信した投稿の表示数を加算（反応率の分母）。メインフィードのみ・best-effort。
-  if (opts.countImpressions && pageItems.length) {
-    await bumpImpressions(db, pageItems.map((p) => p.id));
-  }
+  bumpDelivered(pageItems.map((p) => p.id));
   return pageItems;
 }
 
@@ -276,12 +295,14 @@ export async function attachExtras<T extends { id: string; type: string }>(
   db: DB,
   posts: T[],
   userId: string | null,
-): Promise<(T & { poll?: { options: { id: string; text: string; voteCount: number }[]; votedOptionIds: string[] }; images?: string[] })[]> {
+): Promise<(T & { poll?: { options: { id: string; text: string; voteCount: number }[]; votedOptionIds: string[] }; images?: string[]; chat?: { endsAt: number; ended: boolean; participants: { username: string; name: string | null; image: string | null }[] } })[]> {
   const pollIds = posts.filter((p) => p.type === "poll").map((p) => p.id);
   const imageIds = posts.filter((p) => p.type === "image").map((p) => p.id);
+  const chatIds = posts.filter((p) => p.type === "chat").map((p) => p.id);
   const optMap = new Map<string, { id: string; text: string; voteCount: number }[]>();
   const votedMap = new Map<string, string[]>();
   const imgMap = new Map<string, string[]>();
+  const chatMap = new Map<string, { endsAt: number; ended: boolean; participants: { username: string; name: string | null; image: string | null }[] }>();
 
   if (pollIds.length) {
     const opts = await db
@@ -316,16 +337,144 @@ export async function attachExtras<T extends { id: string; type: string }>(
     }
   }
 
+  // 使い捨てチャット: ルーム(終了時刻)と参加者をバッチ取得（投稿ごとのN+1を避ける）
+  if (chatIds.length) {
+    const rooms = await db
+      .select({ roomId: chatRoom.id, postId: chatRoom.postId, endsAt: chatRoom.endsAt })
+      .from(chatRoom)
+      .where(inArray(chatRoom.postId, chatIds));
+    const roomToPost = new Map<string, string>();
+    const now = Date.now();
+    for (const r of rooms) {
+      roomToPost.set(r.roomId, r.postId);
+      chatMap.set(r.postId, { endsAt: r.endsAt.getTime(), ended: now >= r.endsAt.getTime(), participants: [] });
+    }
+    const roomIds = rooms.map((r) => r.roomId);
+    if (roomIds.length) {
+      const parts = await db
+        .select({ roomId: chatParticipant.roomId, username: userTable.username, name: userTable.name, image: userTable.image })
+        .from(chatParticipant)
+        .innerJoin(userTable, eq(chatParticipant.userId, userTable.id))
+        .where(inArray(chatParticipant.roomId, roomIds))
+        .orderBy(asc(chatParticipant.joinedAt));
+      for (const pt of parts) {
+        const postId = roomToPost.get(pt.roomId);
+        if (postId && chatMap.has(postId)) {
+          chatMap.get(postId)!.participants.push({ username: pt.username, name: pt.name, image: pt.image });
+        }
+      }
+    }
+  }
+
   return posts.map((p) => ({
     ...p,
     poll: p.type === "poll" ? { options: optMap.get(p.id) ?? [], votedOptionIds: votedMap.get(p.id) ?? [] } : undefined,
     images: p.type === "image" ? imgMap.get(p.id) : undefined,
+    chat: p.type === "chat" ? chatMap.get(p.id) : undefined,
   }));
 }
 
 export async function getCommunityBySlug(db: DB, slug: string) {
   const rows = await db.select().from(community).where(eq(community.slug, slug)).limit(1);
   return rows[0] ?? null;
+}
+
+// コメントのツリーを構築して返す（API /posts/:id/comments と投稿ページSSRで共用）。
+// 本体・ブロック・自分の投票・集計を並列取得し、ネストツリーをスコア順で返す。
+// limit を渡すと createdAt 昇順で先頭 N 件だけ取得する（初期表示の負荷を抑える）。
+// 昇順なので親は必ず子より前に入り、返信が親無しで孤立することはない。
+// total も返すので、呼び出し側は「もっと見る」が必要か判断できる。
+export async function getCommentTree(db: DB, postId: string, viewerId: string | null, limit?: number) {
+  const baseSelect = db
+    .select({
+      id: comment.id,
+      postId: comment.postId,
+      authorId: comment.authorId,
+      parentId: comment.parentId,
+      body: comment.body,
+      score: comment.score,
+      isDeleted: comment.isDeleted,
+      createdAt: comment.createdAt,
+      updatedAt: comment.updatedAt,
+      authorName: userTable.username,
+      authorImage: userTable.image,
+    })
+    .from(comment)
+    .innerJoin(userTable, eq(comment.authorId, userTable.id))
+    .where(eq(comment.postId, postId));
+
+  // limit 指定時のみ総数を別途取得（「もっと見る」判定用）。
+  const [rows, totalRows] = await Promise.all([
+    limit != null ? baseSelect.orderBy(asc(comment.createdAt)).limit(limit) : baseSelect,
+    limit != null
+      ? db.select({ n: count() }).from(comment).where(eq(comment.postId, postId))
+      : Promise.resolve(null),
+  ]);
+  const total = totalRows ? Number(totalRows[0]?.n ?? 0) : rows.length;
+
+  const ids = rows.map((r) => r.id);
+
+  const [brows, votes, agg] = await Promise.all([
+    viewerId
+      ? db
+          .select({ blocker: block.blockerId, blocked: block.blockedId })
+          .from(block)
+          .where(or(eq(block.blockerId, viewerId), eq(block.blockedId, viewerId)))
+      : Promise.resolve([] as { blocker: string; blocked: string }[]),
+    viewerId && ids.length
+      ? db
+          .select({ targetId: vote.targetId, value: vote.value })
+          .from(vote)
+          .where(and(eq(vote.userId, viewerId), eq(vote.targetType, "comment"), inArray(vote.targetId, ids)))
+      : Promise.resolve([] as { targetId: string; value: number }[]),
+    ids.length
+      ? db
+          .select({ targetId: vote.targetId, value: vote.value, n: count() })
+          .from(vote)
+          .where(and(eq(vote.targetType, "comment"), inArray(vote.targetId, ids)))
+          .groupBy(vote.targetId, vote.value)
+      : Promise.resolve([] as { targetId: string; value: number; n: number }[]),
+  ]);
+
+  const blockedSet = new Set(brows.map((b) => (b.blocker === viewerId ? b.blocked : b.blocker)));
+  const voteMap = new Map(votes.map((v) => [v.targetId, v.value]));
+  const upMap = new Map<string, number>();
+  const downMap = new Map<string, number>();
+  for (const a of agg) {
+    if (a.value === 1) upMap.set(a.targetId, a.n);
+    else if (a.value === -1) downMap.set(a.targetId, a.n);
+  }
+
+  type Node = (typeof rows)[number] & { userVote: number; up: number; down: number; replies: Node[] };
+  const nodeMap = new Map<string, Node>();
+  const roots: Node[] = [];
+  for (const r of rows) {
+    const hidden = blockedSet.has(r.authorId);
+    nodeMap.set(r.id, {
+      ...r,
+      body: hidden ? "[ブロック中のユーザーの投稿]" : r.body,
+      authorName: hidden ? "ブロック中" : r.authorName,
+      authorImage: hidden ? null : r.authorImage,
+      userVote: voteMap.get(r.id) ?? 0,
+      up: upMap.get(r.id) ?? 0,
+      down: downMap.get(r.id) ?? 0,
+      replies: [],
+    });
+  }
+  for (const node of nodeMap.values()) {
+    if (node.parentId && nodeMap.has(node.parentId)) {
+      nodeMap.get(node.parentId)!.replies.push(node);
+    } else {
+      roots.push(node);
+    }
+  }
+  const sortNodes = (nodes: Node[]) => {
+    nodes.sort((a, b) => b.score - a.score);
+    nodes.forEach((n) => sortNodes(n.replies));
+  };
+  sortNodes(roots);
+
+  return { comments: roots, total, hasMore: limit != null && rows.length < total };
 }
 
 export async function getAllCommunities(db: DB) {

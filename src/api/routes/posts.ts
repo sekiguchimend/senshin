@@ -3,7 +3,7 @@ import { eq, and, asc, desc, inArray, sql } from "drizzle-orm";
 import type { AppEnv } from "../types";
 import { requireAuth } from "../middleware";
 import { isModerator, isBanned, logMod } from "../permissions";
-import { post, community, communityMember, user as userTable, vote, flair, postHide, postRevision, pollOption, pollVote, postImage } from "../../db/schema";
+import { post, community, communityMember, user as userTable, vote, flair, postHide, postRevision, pollOption, pollVote, postImage, chatRoom, chatAllow } from "../../db/schema";
 import {
   createPostSchema,
   updatePostSchema,
@@ -95,15 +95,13 @@ app.post("/", requireAuth, async (c) => {
     return c.json({ error: "このグループでは投稿できません（BAN）" }, 403);
   }
 
-  // 非公開グループへはメンバーのみ投稿可
-  if (cm[0].visibility === "private") {
-    const mem = await db
-      .select({ id: communityMember.id })
-      .from(communityMember)
-      .where(and(eq(communityMember.communityId, cm[0].id), eq(communityMember.userId, u.id)))
-      .limit(1);
-    if (!mem.length) return c.json({ error: "このグループはメンバーのみ投稿できます" }, 403);
-  }
+  // 投稿は参加しているグループにのみ可（公開・非公開とも）。
+  const mem = await db
+    .select({ id: communityMember.id })
+    .from(communityMember)
+    .where(and(eq(communityMember.communityId, cm[0].id), eq(communityMember.userId, u.id)))
+    .limit(1);
+  if (!mem.length) return c.json({ error: "参加しているグループにのみ投稿できます" }, 403);
 
   // リンク投稿: 同一グループ内の重複URLを検出
   if (d.type === "link" && d.url) {
@@ -172,6 +170,30 @@ app.post("/", requireAuth, async (c) => {
     commentCount: 0,
   });
 
+  // 使い捨てチャット: ルーム作成（15分）＋限定公開なら許可ユーザーを登録
+  if (d.type === "chat") {
+    const roomId = genId("croom");
+    const endsAt = new Date((nowSec + 15 * 60) * 1000);
+    const allowedNames = [...new Set(d.chatAllowedUsernames ?? [])].filter((n) => n !== u.username);
+    const restricted = allowedNames.length > 0;
+    await db.insert(chatRoom).values({ id: roomId, postId: id, communityId: cm[0].id, endsAt, restricted });
+    if (restricted) {
+      // 指定ユーザーのうち当該グループのメンバーのみ許可。作者は常に許可。
+      let allowIds: string[] = [];
+      if (allowedNames.length) {
+        const members = await db
+          .select({ id: userTable.id })
+          .from(userTable)
+          .innerJoin(communityMember, eq(communityMember.userId, userTable.id))
+          .where(and(eq(communityMember.communityId, cm[0].id), inArray(userTable.username, allowedNames)));
+        allowIds = members.map((m) => m.id);
+      }
+      for (const uid of [...new Set([u.id, ...allowIds])]) {
+        await db.insert(chatAllow).values({ id: genId("callow"), roomId, userId: uid }).onConflictDoNothing();
+      }
+    }
+  }
+
   // 投票の選択肢
   if (d.type === "poll" && d.pollOptions) {
     for (let i = 0; i < d.pollOptions.length; i++) {
@@ -193,8 +215,8 @@ app.post("/", requireAuth, async (c) => {
     value: 1,
   });
 
-  // 本文・タイトル中の @メンションに通知
-  await notifyMentions(c, {
+  // 本文・タイトル中の @メンションに通知（レスポンスをブロックしない）
+  const mentionTask = notifyMentions(c, {
     body: `${d.title} ${d.body ?? ""}`,
     actorId: u.id,
     actorName: u.username,
@@ -203,7 +225,9 @@ app.post("/", requireAuth, async (c) => {
     targetId: id,
     excerpt: d.title.slice(0, 140),
     url: `/g/${d.communitySlug}/${id}`,
-  });
+  }).catch(() => {});
+  if (c.executionCtx?.waitUntil) c.executionCtx.waitUntil(mentionTask);
+  else await mentionTask;
 
   const created = await loadPost(db, id);
   return c.json({ post: created }, 201);

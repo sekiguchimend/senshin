@@ -32,7 +32,9 @@ const { slug, title, description, memberCount, joined, loggedIn, iconImage = nul
       <h1 class="community-header__title">{title}</h1>
       <div class="community-header__meta">
         <span>g/{slug}</span>
-        <Badge dot>{memberCount.toLocaleString()} メンバー</Badge>
+        <a class="community-header__members" href={`/g/${slug}/members`} aria-label="メンバー一覧を見る">
+          <Badge dot>{memberCount.toLocaleString()} メンバー</Badge>
+        </a>
         {visibility === "private" && (
           <span class="community-header__lock"><Icon name="lock" size={13} /> メンバー限定</span>
         )}
@@ -40,7 +42,7 @@ const { slug, title, description, memberCount, joined, loggedIn, iconImage = nul
     </div>
     <div class="community-header__actions">
       <JoinButton client:load slug={slug} initialJoined={joined} loggedIn={loggedIn} />
-      {loggedIn && <LinkButton href={`/submit?r=${slug}`} variant="outline" size="sm">投稿</LinkButton>}
+      {joined && <LinkButton href={`/submit?r=${slug}`} variant="outline" size="sm">投稿</LinkButton>}
       {canEdit && <LinkButton href={`/g/${slug}/mod`} variant="outline" size="sm">モデレーション</LinkButton>}
       {canEdit && (
         <CommunityEdit
@@ -67,6 +69,8 @@ const { slug, title, description, memberCount, joined, loggedIn, iconImage = nul
     .community-header__title { margin: 0; font-size: 1.35rem; font-weight: 800; letter-spacing: -0.02em; }
     .community-header__meta { display: flex; align-items: center; gap: 10px; margin-top: 3px; color: var(--text-3); font-size: 0.85rem; flex-wrap: wrap; }
     .community-header__lock { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: var(--text-2); }
+    .community-header__members { display: inline-flex; border-radius: 999px; transition: opacity .15s var(--ease); }
+    .community-header__members:hover { opacity: 0.8; }
     /* モデレーター時は最大4ボタン。常に折り返し可にして横に切れないようにする（自然に最大3つ並ぶ）。 */
     .community-header__actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; min-width: 0; padding-bottom: 2px; }
     .community-header__desc { margin: 12px 0 0; padding: 0 18px 18px; }

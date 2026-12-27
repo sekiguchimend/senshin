@@ -1,6 +1,7 @@
 import { useState, useRef } from "preact/hooks";
 import { Pencil, X, Camera, Loader2 } from "lucide-preact";
 import { api } from "../lib/client";
+import { checkImageFile } from "../lib/upload";
 
 interface Props {
   username: string;
@@ -43,6 +44,8 @@ export default function ProfileEdit({ username, name, bio = null, image = null, 
   async function onCoverFile(e: Event) {
     const file = (e.target as HTMLInputElement).files?.[0];
     if (!file) return;
+    const bad = checkImageFile(file);
+    if (bad) { setError(bad); return; }
     setError("");
     setCoverUploading(true);
     const form = new FormData();
@@ -83,6 +86,8 @@ export default function ProfileEdit({ username, name, bio = null, image = null, 
   async function onFile(e: Event) {
     const file = (e.target as HTMLInputElement).files?.[0];
     if (!file) return;
+    const bad = checkImageFile(file);
+    if (bad) { setError(bad); return; }
     setError("");
     setUploading(true);
     const form = new FormData();

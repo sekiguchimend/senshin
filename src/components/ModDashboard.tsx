@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { api } from "../lib/client";
 import MemberSuggestInput from "./ui/MemberSuggestInput";
+import Modmail from "./Modmail";
 
 interface Props {
   slug: string;
@@ -26,7 +27,7 @@ interface ModItem {
   username: string;
 }
 
-type Tab = "reports" | "bans" | "mods";
+type Tab = "reports" | "bans" | "mods" | "modmail";
 
 export default function ModDashboard({ slug, communityId }: Props) {
   const [tab, setTab] = useState<Tab>("reports");
@@ -96,6 +97,7 @@ export default function ModDashboard({ slug, communityId }: Props) {
     ["reports", "通報", reports.length],
     ["bans", "BAN", bans.length],
     ["mods", "モデレーター", mods.length],
+    ["modmail", "連絡", 0],
   ];
 
   return (
@@ -191,7 +193,7 @@ export default function ModDashboard({ slug, communityId }: Props) {
             </div>
           )}
         </div>
-      ) : (
+      ) : tab === "mods" ? (
         <div>
           <form class="modform" onSubmit={addMod}>
             <MemberSuggestInput slug={slug} value={modUser} onChange={setModUser} placeholder="ユーザー名で検索" required />
@@ -205,6 +207,10 @@ export default function ModDashboard({ slug, communityId }: Props) {
               </div>
             ))}
           </div>
+        </div>
+      ) : (
+        <div class="moddash__modmail">
+          <Modmail slug={slug} />
         </div>
       )}
     </div>

@@ -122,9 +122,14 @@ export default function Modmail({ slug }: { slug: string }) {
             <h3 class="modmail__title">{subjectCur}</h3>
             <div class="modmail__msgs">
               {msgs.map((m) => (
-                <div class={`modmail__msg ${m.isModReply ? "is-mod" : ""}`} key={m.id}>
-                  <div class="modmail__msghead">@{m.username}{m.isModReply ? "（モデレーター）" : ""} · {new Date(m.createdAt).toLocaleString()}</div>
-                  <div class="modmail__msgbody">{m.body}</div>
+                <div class={`dm-bubble ${m.isModReply ? "is-me" : "is-them"}`} key={m.id}>
+                  <div class="dm-bubble__content">
+                    {!m.isModReply && <span class="modmail__sender">@{m.username}</span>}
+                    <div class="dm-bubble__body">{m.body}</div>
+                  </div>
+                  <div class="dm-bubble__meta">
+                    <span class="dm-bubble__time">{new Date(m.createdAt).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
+                  </div>
                 </div>
               ))}
               <div ref={endRef} />

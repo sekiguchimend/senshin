@@ -13,10 +13,21 @@
 
 const PREFIX = "enc:v1:";
 
-async function deriveKey(secret: string): Promise<CryptoKey> {
-  // 任意長のシークレット文字列を SHA-256 で 256bit 鍵に正規化する。
-  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
-  return crypto.subtle.importKey("raw", hash, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+// 導出鍵のキャッシュ。鍵はワーカー稼働中は不変なので、シークレットごとに一度だけ
+// 導出して使い回す（スレッド取得時に数百メッセージを復号する際、毎回 SHA-256+import
+// していたコストを除去する）。
+const keyCache = new Map<string, Promise<CryptoKey>>();
+function deriveKey(secret: string): Promise<CryptoKey> {
+  let p = keyCache.get(secret);
+  if (!p) {
+    p = (async () => {
+      // 任意長のシークレット文字列を SHA-256 で 256bit 鍵に正規化する。
+      const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+      return crypto.subtle.importKey("raw", hash, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+    })();
+    keyCache.set(secret, p);
+  }
+  return p;
 }
 
 function b64encode(bytes: Uint8Array): string {

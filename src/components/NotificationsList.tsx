@@ -7,12 +7,13 @@ interface NotifItem {
   actorName: string | null;
   actorImage: string | null;
   excerpt: string | null;
+  count?: number;
   isRead: boolean;
   createdAt: string;
   url: string;
 }
 
-function labelFor(type: string, actor: string): string {
+function labelFor(type: string, actor: string, count = 1): string {
   switch (type) {
     case "comment_reply":
       return `@${actor} さんが返信しました`;
@@ -24,6 +25,10 @@ function labelFor(type: string, actor: string): string {
       return `@${actor} さんがあなたをフォローしました`;
     case "message":
       return `@${actor} さんからメッセージ`;
+    case "like":
+      return count > 1
+        ? `@${actor} さんと他${count - 1}人がいいねしました`
+        : `@${actor} さんがいいねしました`;
     case "mod":
       return "モデレーターからの通知";
     default:
@@ -90,7 +95,7 @@ export default function NotificationsList() {
             )}
           </span>
           <span class="notif-item__body">
-            <span class="notif-item__text">{labelFor(n.type, n.actorName || "誰か")}</span>
+            <span class="notif-item__text">{labelFor(n.type, n.actorName || "誰か", n.count ?? 1)}</span>
             {n.excerpt && <span class="notif-item__excerpt">{n.excerpt}</span>}
             <span class="notif-item__time">{relTime(n.createdAt)}</span>
           </span>

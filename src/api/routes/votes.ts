@@ -2,11 +2,12 @@ import { Hono } from "hono";
 import { eq, and, sql } from "drizzle-orm";
 import type { AppEnv } from "../types";
 import { requireAuth } from "../middleware";
-import { vote, post, comment, user as userTable } from "../../db/schema";
+import { vote, post, comment, community, user as userTable } from "../../db/schema";
 import { voteSchema } from "../../lib/validation";
 import { genId } from "../../lib/utils";
 import { rateLimit } from "../../lib/ratelimit";
 import { recordAffinity } from "../../lib/feed-signals";
+import { notify } from "../../lib/notify";
 
 // /api/vote
 const app = new Hono<AppEnv>();
@@ -123,6 +124,14 @@ app.post("/", requireAuth, async (c) => {
     if (prow[0]?.cid) await recordAffinity(db, u.id, prow[0].cid, next > 0 ? "upvote" : "downvote");
   }
 
+  // いいね通知（新規アップ投票のみ）。自己投票・作者不在は除外。
+  // 取り消し→再いいねの連打で通知が増えないよう、同一相手・同一対象の既存like通知があれば送らない。
+  if (next === 1 && prev <= 0 && authorId && authorId !== u.id) {
+    const task = notifyLike(c, { actorId: u.id, actorName: u.username, authorId, targetType, targetId });
+    if (c.executionCtx?.waitUntil) c.executionCtx.waitUntil(task);
+    else await task.catch(() => {});
+  }
+
   // 最新スコアを返す
   const fresh = await db
     .select({ score: targetTable.score })
@@ -132,5 +141,70 @@ app.post("/", requireAuth, async (c) => {
 
   return c.json({ ok: true, value: next, delta, score: fresh[0]?.score ?? 0 });
 });
+
+// 「いいね」通知を1件組み立てて送る。遷移先URL・抜粋はここで解決する。
+async function notifyLike(
+  c: Parameters<typeof notify>[0],
+  opts: {
+    actorId: string;
+    actorName: string;
+    authorId: string;
+    targetType: "post" | "comment";
+    targetId: string;
+  },
+): Promise<void> {
+  const db = c.get("db");
+
+  // 遷移先（/g/:slug/:postId[#comment-:id]）と抜粋を解決
+  let postId: string | null = null;
+  let slug: string | null = null;
+  let excerpt = "";
+  if (opts.targetType === "post") {
+    const rows = await db
+      .select({ title: post.title, slug: community.slug })
+      .from(post)
+      .innerJoin(community, eq(post.communityId, community.id))
+      .where(eq(post.id, opts.targetId))
+      .limit(1);
+    if (!rows.length) return;
+    postId = opts.targetId;
+    slug = rows[0].slug;
+    excerpt = rows[0].title ?? "";
+  } else {
+    const rows = await db
+      .select({ body: comment.body, postId: comment.postId, slug: community.slug })
+      .from(comment)
+      .innerJoin(post, eq(comment.postId, post.id))
+      .innerJoin(community, eq(post.communityId, community.id))
+      .where(eq(comment.id, opts.targetId))
+      .limit(1);
+    if (!rows.length) return;
+    postId = rows[0].postId;
+    slug = rows[0].slug;
+    excerpt = (rows[0].body ?? "").slice(0, 140);
+  }
+  if (!postId || !slug) return;
+
+  const base = `/g/${slug}/${postId}`;
+  const url = opts.targetType === "comment" ? `${base}#comment-${opts.targetId}` : base;
+
+  await notify(c, {
+    recipientId: opts.authorId,
+    actorId: opts.actorId,
+    type: "like",
+    prefKey: "notifyLikes",
+    targetType: opts.targetType,
+    targetId: opts.targetId,
+    postId,
+    excerpt,
+    aggregate: true, // 1投稿1行に畳む（「〇〇さん他N人がいいね」）
+    push: {
+      title: `@${opts.actorName} さんがいいねしました`,
+      body: excerpt,
+      url,
+      tag: `like-${opts.targetId}`,
+    },
+  });
+}
 
 export default app;

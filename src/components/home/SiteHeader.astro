@@ -72,3 +72,11 @@ const { active = null, user = null, searchValue = "", heroHeader = false } = Ast
     )}
   </nav>
 </header>
+<script is:inline>
+  // ハンバーガーメニュー(<details>)は外側タップで閉じないので、ドキュメントクリックで閉じる。
+  document.addEventListener("click", function (e) {
+    document.querySelectorAll("details.nav-burger[open]").forEach(function (d) {
+      if (!d.contains(e.target)) d.removeAttribute("open");
+    });
+  });
+</script>

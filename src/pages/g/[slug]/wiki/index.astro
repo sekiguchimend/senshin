@@ -35,23 +35,25 @@ const html = index ? renderMarkdown(index.content) : null;
       {isMod && <WikiEditor client:load slug={cm.slug} page="index" initialTitle={index?.title ?? "index"} initialContent={index?.content ?? ""} />}
     </div>
 
-    {html ? <article class="prose card" style="padding:18px" set:html={html} /> : (
+    {html ? <article class="prose wiki-content" set:html={html} /> : (
       <p class="muted">まだ内容がありません。{isMod ? "「編集」から作成できます。" : ""}</p>
     )}
 
     {pages.length > 0 && (
-      <div class="card" style="padding:14px;margin-top:14px">
-        <div class="profile-label">ページ一覧</div>
-        <ul class="wiki-pages">
-          {pages.map((p) => <li><a href={`/g/${cm.slug}/wiki/${p.slug}`}>{p.title}</a></li>)}
-        </ul>
-      </div>
+      <nav class="wiki-pagelist" aria-label="Wikiページ">
+        <span class="wiki-pagelist__label">ページ</span>
+        {pages.map((p) => <a href={`/g/${cm.slug}/wiki/${p.slug}`} class="wiki-pagelist__item">{p.title}</a>)}
+      </nav>
     )}
   </div>
   <style>
-    .wiki-wrap { max-width: 760px; margin: 0 auto; }
-    .wiki-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0 14px; }
-    .wiki-h1 { font-size: 1.3rem; font-weight: 800; margin: 0; }
-    .wiki-pages { margin: 6px 0 0; padding-left: 18px; }
+    .wiki-wrap { max-width: 720px; margin: 0 auto; }
+    .wiki-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0 16px; }
+    .wiki-h1 { font-size: 1.4rem; font-weight: 800; margin: 0; }
+    .wiki-content { margin-top: 4px; line-height: 1.8; }
+    .wiki-pagelist { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--border); }
+    .wiki-pagelist__label { font-size: 0.78rem; color: var(--text-3); font-weight: 700; margin-right: 2px; }
+    .wiki-pagelist__item { padding: 6px 13px; border: 1px solid var(--border); border-radius: 999px; font-size: 0.85rem; color: var(--text); }
+    .wiki-pagelist__item:hover { background: var(--surface-2); text-decoration: none; }
   </style>
 </Base>

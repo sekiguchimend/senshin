@@ -1,0 +1,100 @@
+---
+import Base from "../../../layouts/Base.astro";
+import { and, eq, desc } from "drizzle-orm";
+import { user as userTable, communityMember } from "../../../db/schema";
+import { dbFromLocals, getCommunityBySlug } from "../../../lib/queries";
+import Breadcrumb from "../../../components/ui/Breadcrumb.astro";
+import Avatar from "../../../components/ui/Avatar.astro";
+import Badge from "../../../components/ui/Badge.astro";
+import EmptyState from "../../../components/ui/EmptyState.astro";
+import Illustration from "../../../components/ui/Illustration.astro";
+import LinkButton from "../../../components/ui/LinkButton.astro";
+export const prerender = false;
+
+const viewer = Astro.locals.user as any;
+const db = dbFromLocals(Astro.locals);
+const { slug } = Astro.params;
+
+const cm = await getCommunityBySlug(db, slug!);
+if (!cm) return Astro.rewrite("/404");
+
+// 非公開グループは、参加メンバー以外にメンバー一覧を見せない
+let joined = false;
+if (viewer) {
+  const memRows = await db
+    .select({ id: communityMember.id })
+    .from(communityMember)
+    .where(and(eq(communityMember.communityId, cm.id), eq(communityMember.userId, viewer.id)))
+    .limit(1);
+  joined = memRows.length > 0;
+}
+const locked = cm.visibility === "private" && !joined;
+
+// モデレーターを先頭に、以降は参加が新しい順
+const members = locked
+  ? []
+  : await db
+      .select({
+        username: userTable.username,
+        name: userTable.name,
+        image: userTable.image,
+        bio: userTable.bio,
+        role: communityMember.role,
+      })
+      .from(communityMember)
+      .innerJoin(userTable, eq(communityMember.userId, userTable.id))
+      .where(eq(communityMember.communityId, cm.id))
+      .orderBy(desc(communityMember.role), desc(communityMember.joinedAt))
+      .limit(100);
+---
+<Base title={`g/${cm.slug} のメンバー — Clutchii`} active="communities">
+  <div class="userlist-page">
+    <Breadcrumb
+      items={[
+        { label: "ホーム", href: "/" },
+        { label: "グループ", href: "/groups" },
+        { label: `g/${cm.slug}`, href: `/g/${cm.slug}` },
+        { label: "メンバー" },
+      ]}
+    />
+    <h1 class="userlist-title">メンバー <span class="userlist-count">{cm.memberCount.toLocaleString()}</span></h1>
+
+    {locked ? (
+      <div class="card board-locked">
+        <Illustration src="/illustrations/group.svg" size={140} alt="メンバー限定のグループ" />
+        <h2>メンバー限定のグループです</h2>
+        <p class="muted">このグループのメンバー一覧は参加メンバーだけが閲覧できます。</p>
+        <LinkButton href={`/g/${cm.slug}`} variant="outline" size="sm">グループへ戻る</LinkButton>
+      </div>
+    ) : members.length === 0 ? (
+      <div class="card"><EmptyState illustration="empty" title="まだメンバーがいません" compact /></div>
+    ) : (
+      <ul class="userlist card">
+        {members.map((m) => (
+          <li>
+            <a class="userlist__item" href={`/u/${m.username}`}>
+              <Avatar src={m.image} name={m.name ?? m.username} size={44} />
+              <div class="userlist__main">
+                <span class="userlist__name">
+                  {m.name ?? m.username}
+                  {m.role === "moderator" && <Badge>モデレーター</Badge>}
+                </span>
+                <span class="userlist__handle">@{m.username}</span>
+                {m.bio && <span class="userlist__bio">{m.bio}</span>}
+              </div>
+            </a>
+          </li>
+        ))}
+      </ul>
+    )}
+  </div>
+
+  <style>
+    .userlist-count { color: var(--text-3); font-weight: 700; margin-left: 6px; }
+    .userlist__name { display: inline-flex; align-items: center; gap: 8px; }
+    .board-locked { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 40px 24px; }
+    .board-locked svg { color: var(--text-3); }
+    .board-locked h2 { margin: 0; font-size: 1.1rem; }
+    .board-locked p { margin: 0; max-width: 360px; }
+  </style>
+</Base>

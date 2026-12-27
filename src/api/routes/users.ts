@@ -150,6 +150,7 @@ app.patch("/me/settings", requireAuth, async (c) => {
     "notifyFollows",
     "notifyMentions",
     "notifyMessages",
+    "notifyLikes",
   ] as const) {
     if (d[k] !== undefined) patch[k] = d[k];
   }
@@ -166,6 +167,7 @@ app.patch("/me/settings", requireAuth, async (c) => {
       notifyFollows: userTable.notifyFollows,
       notifyMentions: userTable.notifyMentions,
       notifyMessages: userTable.notifyMessages,
+      notifyLikes: userTable.notifyLikes,
     })
     .from(userTable)
     .where(eq(userTable.id, me.id))
